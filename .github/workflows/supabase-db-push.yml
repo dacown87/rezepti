@@ -62,7 +62,9 @@ jobs:
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          # Gepinnt: CLI 3.x zielt ohne --remote auf den lokalen Stack; `latest`
+          # hat den Push am 2026-12-25 dadurch gebrochen.
+          version: 3.8.0
         env:
           FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -77,7 +79,7 @@ jobs:
       - name: Baseline existing migrations (one-time)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.baseline != '' && inputs.baseline != 'false' }}
         run: |
-          supabase migration repair --status applied \
+          supabase migration repair --remote --status applied \
             20260604135550 \
             20260604203218 \
             20260605120000 \
@@ -87,4 +89,4 @@ jobs:
             20260609143000
 
       - name: Push migrations
-        run: supabase db push --yes
+        run: supabase db push --remote --yes
