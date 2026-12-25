@@ -82,7 +82,7 @@ export default function DatenschutzScreen() {
       <LegalHeading>6. Rezept-Import mit KI</LegalHeading>
       <LegalText>
         Wenn du ein Rezept importierst, ruft unser Server die angegebene Seite oder das Video ab. Der Inhalt (Text,
-        Untertitel, Audio oder Bild, bei Foto-Import dein hochgeladenes Foto) wird zur Erkennung des Rezepts an Groq
+        Untertitel, Audio oder Bild, bei Foto-Import deine hochgeladenen Fotos oder Screenshots) wird zur Erkennung des Rezepts an Groq
         übermittelt (Vertragspartner: Groq UK Limited, London; Verarbeitung auch auf Servern in den USA).
         Rechtsgrundlage ist die Vertragserfüllung (Art. 6 Abs. 1 lit. b DSGVO). Für Importe mit unserem Server-Schlüssel
         haben wir bei Groq die Zero Data Retention aktiviert: Groq speichert dabei weder Eingaben noch Ausgaben. Grundlage der Übermittlung sind EU-Standardvertragsklauseln (Art. 46 Abs. 2 lit. c
@@ -143,9 +143,11 @@ export default function DatenschutzScreen() {
       <LegalHeading>10. Speicherung auf deinem Gerät</LegalHeading>
       <LegalText>
         Die App speichert auf deinem Gerät deine Anmeldesitzung, Einstellungen, einen Offline-Zwischenspeicher deiner
-        Rezepte und offline vorgenommene Änderungen, bis sie übertragen sind. Das ist für die Funktion der App
-        erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Es werden keine Tracking-Cookies gesetzt. Der Offline-Zwischenspeicher
-        wird beim Abmelden gelöscht.
+        Rezepte und offline vorgenommene Änderungen, bis sie übertragen sind. Hast du einen eigenen Groq-Schlüssel
+        hinterlegt, wird er auf deinem Gerät gespeichert, im Browser im lokalen Speicher; beim Abmelden im Browser wird
+        er gelöscht. Was du aus einer anderen App an RecipeDeck teilst, liegt bis zum Öffnen des Imports auf deinem
+        Gerät zwischengespeichert. Das ist für die Funktion der App erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Es werden
+        keine Tracking-Cookies gesetzt. Der Offline-Zwischenspeicher wird beim Abmelden gelöscht.
       </LegalText>
 
       <LegalHeading>11. Datensicherung</LegalHeading>

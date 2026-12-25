@@ -16,6 +16,14 @@ Kurzfassung fuer den Wiedereinstieg — hier zuerst lesen, nicht erst die Slice-
 - [ ] **GitHub-Secret `GROQ_API_KEY` anlegen** (Betreiber), sonst prueft der naechtliche Lauf die KI-Modelle nicht
 - [ ] **Offene Import-Punkte** (Einblendungen, Bilderposts, Groq-Tarif u. a.): [Import-Plan](docs/superpowers/plans/2026-12-25-import-quellen-plan.md)
 
+### Import ohne Anmeldung bequemer (Stand 2026-12-25)
+
+Entschieden: kein Login. Gebaut auf `feat/import-social-login`, noch nicht gemergt. [Plan](docs/superpowers/plans/2026-12-25-import-login-plan.md)
+
+- [x] Datenschutz §6/§10 freigegeben und eingetragen (2026-12-25)
+- [ ] **Nach dem Deploy testen:** mehrere Screenshots, Groq-Key im Web, Teilen an die PWA (Android)
+- [ ] **Spaeter recherchieren:** andere Wege, angemeldete Beitraege zu importieren (native WebView, offizielle Schnittstellen, Browser-Erweiterung). Vorher die [Rechtsrecherche](docs/legal/2026-12-import-mit-eigener-anmeldung-recherche.md) lesen
+
 ### Offene Rechtspunkte (Stand 2026-11-21, nach Wichtigkeit, innerhalb der Stufe schnellste zuerst)
 
 Quelle: [Anwalts-Liste](/home/patrick/Projekte/rezepti/docs/legal/2026-11-21-offene-rechtspunkte-fuer-anwalt.md) (22 Punkte; Nummern in Klammern). Die Eintraege unter „Betreiber-Schritte aus der Rechtsrecherche“ weiter unten bleiben die Detailbeschreibung; diese Liste ordnet nur die Reihenfolge. Keine Rechtsberatung. Aufwand: Betreiber = nur du, Claude = Text/Code, Anwalt = Entscheidung/Pruefung.

@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { ContentBundle } from "../types.js";
+import { pickAuthorComments } from "./author-comments.js";
 import { config } from "../config.js";
 import { fetchWithCobalt, downloadFirstCobaltMedia } from "./cobalt.js";
 import { extractVisibleTextFromImages } from "../processors/llm.js";
@@ -20,33 +21,6 @@ const TIKTOK_REGIONS = ["de", "us", "fr", "uk", "ca", "au"];
 export function extractHashtags(text: string): string[] {
   const matches = text.match(/#[\w\u00C0-\u024F]+/g);
   return matches ? [...new Set(matches)] : [];
-}
-
-interface TikTokComment {
-  text?: string;
-  body?: string;
-  like_count?: number;
-  likes?: number;
-}
-
-export function prioritizeComments(comments: TikTokComment[]): string[] {
-  const recipeKeywords = ["zutat", "rezept", "zutaten", "schritt", "tipp", "tipps", "ingredient", "recipe", "step", "tip"];
-  const prioritized: { text: string; score: number }[] = [];
-
-  for (const comment of comments) {
-    const text = comment.text || comment.body || "";
-    const likes = comment.like_count || comment.likes || 0;
-
-    const hasRecipeKeyword = recipeKeywords.some(kw => text.toLowerCase().includes(kw));
-    const score = hasRecipeKeyword ? likes + 1000 : likes;
-
-    if (text.trim()) {
-      prioritized.push({ text, score });
-    }
-  }
-
-  prioritized.sort((a, b) => b.score - a.score);
-  return prioritized.slice(0, 10).map(p => p.text);
 }
 
 async function fetchTikTokWithRegion(
@@ -119,7 +93,7 @@ export async function fetchTikTok(
           }
 
           if (info.comments) {
-            comments = prioritizeComments(info.comments);
+            comments = pickAuthorComments(info);
           }
         } catch {
           // ignore parse errors
@@ -153,7 +127,7 @@ export async function fetchTikTok(
           }
         }
         if (info.comments) {
-          comments = prioritizeComments(info.comments);
+          comments = pickAuthorComments(info);
         }
       }
     } catch {

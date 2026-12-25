@@ -30,6 +30,7 @@ import {
   LOGIN_FIRST_ACCOUNT_GATE_ENABLED,
   normalizeReturnTo,
 } from '@/utils/login-first-routing';
+import { removeGroqKey } from '@/utils/byok-storage';
 
 type AccountMode = 'signin' | 'signup' | 'reset' | 'update-password';
 type WorkspaceState =
@@ -345,6 +346,8 @@ export default function AccountScreen() {
     setInlineError(null);
     try {
       await signOut();
+      // A browser is often shared; the phone's secure store is not.
+      if (Platform.OS === 'web') await removeGroqKey().catch(() => {});
       setSessionEmail(null);
       setWorkspaceState({ kind: 'idle' });
       setPassword('');

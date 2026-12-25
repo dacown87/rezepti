@@ -26,6 +26,7 @@ vi.mock('../../src/job-manager.js', () => ({
     getRecentJobs: mockGetRecentJobs,
     isUrlProcessing: mockIsUrlProcessing,
     getActiveJobs: mockGetActiveJobs,
+    isCancelled: vi.fn(() => false),
   },
 }))
 
@@ -38,6 +39,7 @@ vi.mock('../../src/processors/llm.js', () => ({
     ingredients: ['1 Testzutat'],
     steps: ['Testen.'],
   }),
+  extractVisibleTextFromImages: vi.fn().mockResolvedValue('Zutaten: 1 Ei'),
   extractRecipeFromText: vi.fn().mockResolvedValue({
     name: 'Text-Testrezept',
     duration: 'kurz',
@@ -203,6 +205,35 @@ describe('photo extraction route', () => {
       const file = makeFile('photo.jpg', 'image/jpeg', 10 * 1024 * 1024)
       const res = await makePhotoRequest(file)
       expect(res.status).toBe(202)
+    })
+  })
+
+  describe('several screenshots', () => {
+    function makeMultiRequest(count: number) {
+      const formData = new FormData()
+      for (let i = 0; i < count; i++) formData.append('file', makeFile(`shot-${i}.jpg`, 'image/jpeg', 512))
+      return extractionRouter.request('/api/v1/extract/photo', { method: 'POST', headers: authHeaders, body: formData })
+    }
+
+    it('rejects more than five images', async () => {
+      const res = await makeMultiRequest(6)
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toMatch(/Zu viele Bilder/)
+      expect(mockCreateJob).not.toHaveBeenCalled()
+    })
+
+    it('reads every image on its own and builds one recipe from all texts', async () => {
+      const llm = await import('../../src/processors/llm.js')
+      vi.mocked(llm.extractVisibleTextFromImages).mockResolvedValueOnce('Zutaten: 1 Ei').mockResolvedValueOnce('Schritt: braten')
+      mockCreateJob.mockReturnValue({ id: 'multi-job' })
+
+      const res = await makeMultiRequest(2)
+
+      expect(res.status).toBe(202)
+      await vi.waitFor(() => expect(mockCompleteJob).toHaveBeenCalled())
+      expect(llm.extractVisibleTextFromImages).toHaveBeenCalledTimes(2)
+      expect(llm.extractRecipeFromText).toHaveBeenCalledWith('Zutaten: 1 Ei\n\nSchritt: braten', undefined, { apiKey: undefined })
+      expect(llm.extractRecipeFromImage).not.toHaveBeenCalled()
     })
   })
 
