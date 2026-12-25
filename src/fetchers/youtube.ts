@@ -4,6 +4,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import type { ContentBundle } from "../types.js";
+import { pickAuthorComments } from "./author-comments.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -19,9 +20,12 @@ export async function fetchYouTube(
   const { stdout: infoJson } = await execFileAsync("yt-dlp", [
     "--dump-json",
     "--no-download",
+    "--write-comments",
+    // A pinned comment comes first; without a limit popular videos take minutes.
+    "--extractor-args", "youtube:max_comments=20,20,0,0;comment_sort=top",
     "--",
     url,
-  ], { timeout: 30_000 });
+  ], { timeout: 45_000, maxBuffer: 20 * 1024 * 1024 });
 
   const info = JSON.parse(infoJson);
   const title = info.title || "";
@@ -79,6 +83,7 @@ export async function fetchYouTube(
     type: "youtube",
     title,
     description,
+    textContent: [description, ...pickAuthorComments(info)].filter(Boolean).join("\n\n"),
     subtitles,
     imageUrls: thumbnail ? [thumbnail] : [],
     audioPath,

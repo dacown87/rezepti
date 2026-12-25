@@ -7,6 +7,7 @@ import * as cheerio from "cheerio";
 import type { ContentBundle } from "../types.js";
 import { safeFetch } from "../utils/safe-fetch.js";
 import { fetchWithCobalt, downloadFirstCobaltMedia } from "./cobalt.js";
+import { pickAuthorComments } from "./author-comments.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -49,6 +50,7 @@ async function downloadWithYtDlp(
     "--write-info-json",
     "--write-thumbnail",
     "--write-description",
+    "--write-comments",
     "--restrict-filenames",
     "-o", outTemplate,
     ...options,
@@ -100,7 +102,7 @@ async function detectCarouselAndDownload(
         errorMsg.includes("login_required") ||
         errorMsg.includes("HTTP Error 403")
       ) {
-        throw new Error("Instagram-Inhalt ist privat, gelöscht oder nicht verfügbar");
+        throw error;
       }
 
       if (errorMsg.includes("Rate limit") || errorMsg.includes("429")) {
@@ -236,9 +238,10 @@ export async function fetchInstagram(
   let audioPath: string | undefined;
   let title = "";
   let description = "";
+  let textContent = "";
 
   try {
-    const outTemplate = join(tempDir, "insta");
+    const outTemplate = join(tempDir, "insta.%(ext)s");
     const { files, isCarousel: detectedCarousel, carouselCount: detectedCarouselCount } = await detectCarouselAndDownload(url, tempDir, outTemplate);
     isCarousel = detectedCarousel;
     carouselCount = detectedCarouselCount;
@@ -251,6 +254,7 @@ export async function fetchInstagram(
         );
         title = info.title || info.fulltitle || "";
         description = info.description || info.title || "";
+        textContent = [description, ...pickAuthorComments(info)].filter(Boolean).join("\n\n");
 
         if (info.thumbnail) {
           imageUrls.push(info.thumbnail);
@@ -307,7 +311,10 @@ export async function fetchInstagram(
     }
 
     console.log("[instagram] Cobalt failed, falling back to web scraping");
-    return fetchInstagramWebScraping(url);
+    const webResult = await fetchInstagramWebScraping(url);
+    // Nothing found either: the original error explains why.
+    if (!webResult.textContent && webResult.imageUrls.length === 0) throw error;
+    return webResult;
   }
 
   const maxImages = isCarousel ? carouselCount : 5;
@@ -317,7 +324,7 @@ export async function fetchInstagram(
     type: "instagram",
     title,
     description,
-    textContent: description,
+    textContent,
     imageUrls: [...new Set(imageUrls)].slice(0, maxImages),
     audioPath,
     schemaRecipe: null,

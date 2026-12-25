@@ -123,7 +123,10 @@ export async function fetchChefkoch(url: string): Promise<ContentBundle> {
 
   const schemaRecipe = extractJsonLdRecipes($);
   if (schemaRecipe?.recipeYield) {
-    schemaRecipe.recipeYield = parseGermanPortions(schemaRecipe.recipeYield) ?? schemaRecipe.recipeYield;
+    // Chefkoch sends a plain number ("recipeYield": 4), other pages text or a list.
+    const [first] = [schemaRecipe.recipeYield as unknown].flat();
+    const yieldText = typeof first === "number" ? `${first} Portionen` : String(first ?? "");
+    schemaRecipe.recipeYield = parseGermanPortions(yieldText) ?? yieldText;
   }
 
   const title =

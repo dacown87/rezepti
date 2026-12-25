@@ -6,6 +6,7 @@ import { join } from "node:path";
 import * as cheerio from "cheerio";
 import type { ContentBundle } from "../types.js";
 import { safeFetch } from "../utils/safe-fetch.js";
+import { loginRequiredError } from "../import-errors.js";
 import { fetchWithCobalt, downloadFirstCobaltMedia } from "./cobalt.js";
 
 const execFileAsync = promisify(execFile);
@@ -101,7 +102,7 @@ async function fetchFacebookVideo(
   url: string,
   tempDir: string
 ): Promise<ContentBundle> {
-  const outTemplate = join(tempDir, "fb");
+  const outTemplate = join(tempDir, "fb.%(ext)s");
   const useCookies = hasFacebookCookies();
   let lastError: Error | undefined;
   let imageUrls: string[] = [];
@@ -155,27 +156,12 @@ async function fetchFacebookVideo(
       lastError = error;
       const errorMsg = (error.message || "") + " " + (error.stderr || "");
 
-      if (errorMsg.includes("login_required") || errorMsg.includes("Login required")) {
-        throw new Error(
-          "Facebook-Login erforderlich. Bitte Facebook-Cookies in den Einstellungen hinterlegen."
-        );
-      }
-
+      // Retrying does not help here; toUserFriendlyError explains the cause.
       if (
-        errorMsg.includes("Private") ||
-        errorMsg.includes("Deleted") ||
-        errorMsg.includes("unavailable") ||
-        errorMsg.includes("HTTP Error 403")
+        error.code === "ENOENT" ||
+        /login.?required|private|deleted|unavailable|HTTP Error 403|No video formats found/i.test(error.stderr || "")
       ) {
-        throw new Error(
-          "Facebook-Video ist privat, gelöscht oder nicht verfügbar"
-        );
-      }
-
-      if (errorMsg.includes("No video formats found")) {
-        throw new Error(
-          "Facebook-Reel konnte nicht abgerufen werden (yt-dlp veraltet oder Facebook API geändert)."
-        );
+        throw error;
       }
 
       if (errorMsg.includes("Rate limit") || errorMsg.includes("429")) {
@@ -218,13 +204,16 @@ async function fetchFacebookOGFallback(url: string): Promise<ContentBundle> {
       headers: {
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        // Without these Facebook answers every request with HTTP 400.
+        "Accept": "text/html,application/xhtml+xml",
+        "Sec-Fetch-Mode": "navigate",
       },
     },
     { maxBytes: 3 * 1024 * 1024 },
   );
 
   if (!response.ok) {
-    throw new Error(`Facebook-Seite konnte nicht geladen werden: ${response.status}`);
+    throw new Error(`HTTP ${response.status} beim Abrufen von ${url}`);
   }
 
   const html = await response.text();
@@ -237,6 +226,10 @@ async function fetchFacebookOGFallback(url: string): Promise<ContentBundle> {
   const description =
     $('meta[property="og:description"]').attr("content") || "";
   const imageUrl = $('meta[property="og:image"]').attr("content") || "";
+
+  // A login-only post comes back as an empty shell with status 200.
+  const hasPreview = $('meta[property="og:title"]').length > 0 || description || imageUrl;
+  if (!hasPreview) throw loginRequiredError("Facebook");
 
   return {
     url,
@@ -297,9 +290,7 @@ export async function fetchFacebook(
     try {
       return await fetchFacebookOGFallback(url);
     } catch {
-      throw new Error(
-        "Facebook-Video ist privat, gelöscht oder nicht verfügbar"
-      );
+      throw error;
     }
   }
 }

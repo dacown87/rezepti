@@ -2,12 +2,35 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LookupAddress } from "node:dns";
 import { fetch as undiciFetch } from "undici";
 
-const { assertSafeUrl, safeFetch, SsrfBlockedError, ResponseTooLargeError } = await import(
+const { assertSafeUrl, makeGuardedLookup, safeFetch, SsrfBlockedError, ResponseTooLargeError } = await import(
   "../../src/utils/safe-fetch.js"
 );
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+// Regression: the lookup ignored `all: true`, so every real request failed with
+// "Invalid IP address: undefined" while tests with a stubbed fetch stayed green.
+describe("guarded lookup, as called by node:net", () => {
+  const PUBLIC: LookupAddress[] = [{ address: "93.184.216.34", family: 4 }, { address: "2606:4700:4700::1111", family: 6 }];
+  const lookup = (addresses: LookupAddress[], all: boolean) =>
+    new Promise<unknown[]>((resolve) => {
+      makeGuardedLookup((_host, _options, callback) => callback(null, addresses))(
+        "example.com", { all }, (...args: unknown[]) => resolve(args),
+      );
+    });
+
+  it("returns the address list for all: true", async () => {
+    expect(await lookup(PUBLIC, true)).toEqual([null, PUBLIC]);
+  });
+  it("returns a single address for all: false", async () => {
+    expect(await lookup(PUBLIC, false)).toEqual([null, "93.184.216.34", 4]);
+  });
+  it.each([true, false])("blocks a private address anywhere in the list (all: %s)", async (all) => {
+    const [error] = await lookup([...PUBLIC, { address: "10.0.0.1", family: 4 }], all);
+    expect(error).toBeInstanceOf(SsrfBlockedError);
+  });
 });
 
 describe("assertSafeUrl", () => {

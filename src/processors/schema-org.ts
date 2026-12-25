@@ -198,7 +198,8 @@ export function schemaToRecipeData(
     ],
     imageUrl: getImage(schema),
     calories: parseCalories(schema),
-    servings: schema.recipeYield ?? undefined,
+    // Sites also send a number or a list here.
+    servings: schema.recipeYield ? String([schema.recipeYield].flat()[0]) : undefined,
     ingredients,
     steps,
     equipment: equipment.length > 0 ? equipment : undefined,

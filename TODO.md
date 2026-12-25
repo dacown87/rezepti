@@ -10,6 +10,12 @@ Kurzfassung fuer den Wiedereinstieg — hier zuerst lesen, nicht erst die Slice-
 
 **Stand 2026-10-25 — Code umgesetzt, Rollout und Betrieb offen.** Der gemeinsame Durchgang am 2026-10-25 hat S, L, DM, R und G freigegeben; A und B bleiben wie 2026-10-07 beschlossen, **N ist geparkt** (kein nativer Build vorerst). Alle Entscheidungen und Betreiber-Daten: [Entscheidungsprotokoll 2026-10-25](/home/patrick/Projekte/rezepti/docs/2026-10-25-entscheidungsprotokoll.md). **Umgesetzt und auf `main` (2026-10-25):** S1 (`1c22993`), S2 (`e36b77b`), L (`2030ee4`), DM-1/1b (`fbbdccf`), B (`9a0ea1d`), A (`edb649f`), DM-2 (`3b2da57`), DM-3-light (`207cfea`), R-D3a (`30ebc06`), R-D9-light (`be20f96`), R-D3b (`64ee3dc`). **Offen sind damit:** (1) **Rollout** der Migration `20261010090000_deletion_path_bundle.sql` (erst Staging, dann Production ueber *Apply Supabase Migrations*) plus Deploy und Production-Smoke, (2) **Betreiber-Schritte ohne Code** (AVV Northflank, DPAs, Groq-ZDR, R2 + `age`/`DELETION_LOG_PEPPER`, Email Routing, Gegenlesen, VVT-Freigabe), (3) die **DSE-Nachzuege D1/D5** nach diesen Freigaben, (4) die **manuellen Tests** aus der [Test-Session](/home/patrick/Projekte/rezepti/docs/testing/manuelle-test-session.md) und (5) **G2** zum Produktionsstart.
 
+### Import (Stand 2026-12-25)
+
+- [ ] **Regelmaessig pruefen** — nachts automatisch, monatlich in der Production-App, vierteljaehrlich Groq-Abschaltungen: [Import-Wartung](docs/import-wartung-runbook.md)
+- [ ] **GitHub-Secret `GROQ_API_KEY` anlegen** (Betreiber), sonst prueft der naechtliche Lauf die KI-Modelle nicht
+- [ ] **Offene Import-Punkte** (Einblendungen, Bilderposts, Groq-Tarif u. a.): [Import-Plan](docs/superpowers/plans/2026-12-25-import-quellen-plan.md)
+
 ### Offene Rechtspunkte (Stand 2026-11-21, nach Wichtigkeit, innerhalb der Stufe schnellste zuerst)
 
 Quelle: [Anwalts-Liste](/home/patrick/Projekte/rezepti/docs/legal/2026-11-21-offene-rechtspunkte-fuer-anwalt.md) (22 Punkte; Nummern in Klammern). Die Eintraege unter „Betreiber-Schritte aus der Rechtsrecherche“ weiter unten bleiben die Detailbeschreibung; diese Liste ordnet nur die Reihenfolge. Keine Rechtsberatung. Aufwand: Betreiber = nur du, Claude = Text/Code, Anwalt = Entscheidung/Pruefung.

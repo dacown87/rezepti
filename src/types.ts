@@ -25,6 +25,10 @@ export interface ContentBundle {
   ingredientGroups?: { heading: string; items: string[] }[];
   isCarousel?: boolean;
   carouselCount?: number;
+  /** Text was read off video frames; small digits can be misread. */
+  hasVideoText?: boolean;
+  /** Set when reading the video failed; explains a missing recipe. */
+  analysisError?: unknown;
 }
 
 // --- schema.org/Recipe (from JSON-LD) ---

@@ -1,5 +1,5 @@
 import { classifyURL } from "./classifier.js";
-import { SsrfBlockedError } from "./utils/safe-fetch.js";
+import { assertRecipeFound, noRecipeError, toUserFriendlyError } from "./import-errors.js";
 import { fetchWeb } from "./fetchers/web.js";
 import { fetchYouTube } from "./fetchers/youtube.js";
 import { fetchInstagram } from "./fetchers/instagram.js";
@@ -25,6 +25,8 @@ import type {
   PipelineResult,
   RecipeData,
 } from "./types.js";
+
+export { toUserFriendlyError };
 
 type EventCallback = (event: PipelineEvent) => void | Promise<void>;
 
@@ -143,6 +145,8 @@ export async function processURL(
       transcript = result.transcript;
     }
 
+    assertRecipeFound(recipe, [bundle.textContent, bundle.description].filter(Boolean).join("\n"));
+
     // Inject equipment from bundle (HTML-scraped, not LLM-generated)
     if (bundle.equipment && bundle.equipment.length > 0 && !recipe.equipment?.length) {
       recipe = { ...recipe, equipment: bundle.equipment };
@@ -197,6 +201,9 @@ export async function processURL(
     });
 
     const qualityWarnings = buildQualityWarnings(recipe, classified.url);
+    if (bundle.hasVideoText) {
+      qualityWarnings.push("Teile des Rezepts wurden aus dem Videobild abgelesen — bitte die Mengen prüfen.");
+    }
 
     return {
       success: true,
@@ -206,6 +213,8 @@ export async function processURL(
       nutritionEstimated: nutritionEstimated || undefined,
     };
   } catch (error) {
+    // The user only sees the translated message, so keep the cause in the log.
+    console.error("[pipeline] import failed:", error);
     const { message, hint } = toUserFriendlyError(error);
     await emit(onEvent, { stage: "error", message });
     return { success: false, error: message, hint };
@@ -219,245 +228,61 @@ interface ExtractionResult {
   transcript?: string;
 }
 
+const hasRecipe = (recipe: RecipeData) => recipe.ingredients.length > 0 || recipe.steps.length > 0;
+
+/**
+ * Looks for the recipe in the text, then in the audio, then in the images, and
+ * moves on whenever a place turns out to hold none.
+ */
 async function extractFromBundle(
   bundle: ContentBundle,
   tempDir: string,
   onEvent: EventCallback,
   options: PipelineOptions = {}
 ): Promise<ExtractionResult> {
-  const textContent =
-    bundle.subtitles || bundle.textContent || bundle.description || "";
+  const llmOptions = { apiKey: options.apiKey };
+  const caption = bundle.textContent || bundle.description || "";
+  const text = [caption, bundle.subtitles].filter(Boolean).join("\n\n");
+  // Explains a missing recipe better than "nothing found".
+  let failure: unknown = bundle.analysisError;
 
-  if (textContent.length > 50) {
-    await emit(onEvent, {
-      stage: "extracting",
-      message: "Rezept wird aus Text extrahiert...",
-    });
-    const recipe = await extractRecipeFromText(textContent, bundle.imageUrls[0], { apiKey: options.apiKey });
-    return { recipe, transcript: bundle.subtitles };
+  if (text.length > 50) {
+    await emit(onEvent, { stage: "extracting", message: "Rezept wird aus Text extrahiert..." });
+    const recipe = await extractRecipeFromText(text, bundle.imageUrls[0], llmOptions);
+    if (hasRecipe(recipe)) return { recipe, transcript: bundle.subtitles };
   }
 
   if (bundle.audioPath) {
-    await emit(onEvent, {
-      stage: "transcribing",
-      message: "Audio wird transkribiert (Whisper)...",
-    });
-    const transcript = await transcribeAudio(bundle.audioPath, tempDir, { apiKey: options.apiKey });
-    await emit(onEvent, {
-      stage: "transcribing",
-      message: "Transkription abgeschlossen.",
-    });
-
+    await emit(onEvent, { stage: "transcribing", message: "Audio wird transkribiert (Whisper)..." });
+    let transcript = "";
+    try {
+      transcript = await transcribeAudio(bundle.audioPath, tempDir, llmOptions);
+    } catch (error) {
+      failure ??= error;
+    }
     if (transcript.length > 50) {
-      await emit(onEvent, {
-        stage: "extracting",
-        message: "Rezept wird aus Transkription extrahiert...",
-      });
-      const recipe = await extractRecipeFromText(transcript, bundle.imageUrls[0], { apiKey: options.apiKey });
-      return { recipe, transcript };
+      await emit(onEvent, { stage: "extracting", message: "Rezept wird aus Transkription extrahiert..." });
+      const spoken = [caption, transcript].filter(Boolean).join("\n\n");
+      const recipe = await extractRecipeFromText(spoken, bundle.imageUrls[0], llmOptions);
+      if (hasRecipe(recipe)) return { recipe, transcript };
     }
   }
 
-  if (bundle.imageUrls.length > 0) {
-    if (bundle.isCarousel && bundle.imageUrls.length > 1) {
-      await emit(onEvent, {
-        stage: "analyzing_image",
-        message: `${bundle.imageUrls.length} Carousel-Bilder werden mit Vision-Modell analysiert...`,
-      });
-      const recipe = await extractRecipeFromImages(bundle.imageUrls, bundle.description, { apiKey: options.apiKey });
-      return { recipe };
-    }
-
-    const imageUrl = bundle.imageUrls[0];
+  // The images of a video are only its cover: a photo of the dish, not a recipe.
+  const isVideo = Boolean(bundle.audioPath || bundle.subtitles) || bundle.type === "youtube";
+  if (bundle.imageUrls.length > 0 && !isVideo) {
+    const isCarousel = bundle.isCarousel && bundle.imageUrls.length > 1;
     await emit(onEvent, {
       stage: "analyzing_image",
-      message: "Bild wird mit Vision-Modell analysiert...",
+      message: isCarousel
+        ? `${bundle.imageUrls.length} Carousel-Bilder werden mit Vision-Modell analysiert...`
+        : "Bild wird mit Vision-Modell analysiert...",
     });
-    const recipe = await extractRecipeFromImage(imageUrl, bundle.description, { apiKey: options.apiKey });
-    return { recipe };
+    const recipe = isCarousel
+      ? await extractRecipeFromImages(bundle.imageUrls, caption, llmOptions)
+      : await extractRecipeFromImage(bundle.imageUrls[0], caption, llmOptions);
+    if (hasRecipe(recipe)) return { recipe };
   }
 
-  if (bundle.type === "instagram" || bundle.type === "tiktok") {
-    throw new Error(
-      "Kein Rezept gefunden. Instagram/TikTok erfordern einen Login für vollständige Inhalte. " +
-      "Rezepte in den Kommentaren können nicht automatisch abgerufen werden. " +
-      "Tipp: Kopiere den Rezepttext manuell und füge ihn als Webseite ein (z.B. über ein Textdokument)."
-    );
-  }
-  throw new Error(
-    "Kein verwertbarer Inhalt gefunden. Die Seite enthält kein erkennbares Rezept (kein Text, Audio oder Bild)."
-  );
-}
-
-interface UserFriendlyError {
-  message: string;
-  hint?: string;
-}
-
-/**
- * Pulls a human-readable string out of an unknown thrown value.
- *
- * `String(error)` on a non-Error object yields "[object Object]" (the bug that
- * surfaced as "[object Object]" in the import UI). SDK/HTTP clients often throw
- * plain objects rather than Error instances, so probe the common message
- * shapes before giving up. Returns "" when no usable message is found, so the
- * caller can fall back to a clean generic message instead of leaking an opaque
- * object string to the user.
- */
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === "string") return error;
-  if (error && typeof error === "object") {
-    const obj = error as Record<string, unknown>;
-    const nested = obj.error as Record<string, unknown> | string | undefined;
-    const response = (obj.response as Record<string, unknown> | undefined)?.data as
-      | Record<string, unknown>
-      | undefined;
-    const candidates: unknown[] = [
-      obj.message,
-      typeof nested === "object" ? nested?.message : undefined,
-      typeof nested === "string" ? nested : undefined,
-      (response?.error as Record<string, unknown> | undefined)?.message,
-      response?.message,
-    ];
-    for (const c of candidates) {
-      if (typeof c === "string" && c.trim()) return c;
-    }
-  }
-  return "";
-}
-
-export function toUserFriendlyError(error: unknown): UserFriendlyError {
-  // SSRF guard: neutral message, never the target address or block reason.
-  if (error instanceof SsrfBlockedError) {
-    return {
-      message: "Diese Adresse kann nicht importiert werden.",
-    };
-  }
-
-  const raw = extractErrorMessage(error);
-
-  // Groq / OpenAI rate limit (DX-4)
-  if (/429|rate.?limit|quota.?exceeded/i.test(raw)) {
-    return {
-      message: "Groq API-Limit erreicht. Bitte einen Moment warten oder einen eigenen API-Key hinzufügen.",
-      hint: "byok",
-    };
-  }
-
-  // Auth errors
-  if (/401|unauthorized|invalid.?api.?key|authentication/i.test(raw)) {
-    return {
-      message: "Groq API-Key ungültig. Bitte den Key in den Einstellungen prüfen.",
-      hint: "byok",
-    };
-  }
-
-  // Facebook login / cookie errors
-  if (/facebook.*login|login.*erforderlich|facebook.*cookies/i.test(raw)) {
-    return {
-      message: "Facebook-Login erforderlich. Bitte Facebook-Cookies in den Einstellungen hinterlegen.",
-      hint: "facebook-cookies",
-    };
-  }
-
-  // Facebook yt-dlp outdated / API changed
-  if (/facebook.*reel.*konnte|yt-dlp veraltet|facebook api/i.test(raw)) {
-    return {
-      message: "Facebook-Reel konnte nicht geladen werden. Das Video ist möglicherweise temporär nicht abrufbar.",
-    };
-  }
-
-  // Pinterest serves no pin data to anonymous requests any more
-  if (/Pinterest liefert ohne Anmeldung/i.test(raw)) {
-    return {
-      message: "Pinterest gibt zu diesem Pin keine Daten heraus.",
-      hint: "Öffne den Pin im Browser und importiere stattdessen die verlinkte Rezeptseite.",
-    };
-  }
-
-  // Bot-protection / access denied (403/401 from fetchWeb)
-  if (/HTTP 403|HTTP 401|access denied|bot.?schutz|cloudflare/i.test(raw)) {
-    return {
-      message: "Diese Website erlaubt kein automatisches Abrufen (Bot-Schutz aktiv).",
-      hint: "Öffne die URL direkt im Browser, kopiere den Rezepttext und füge ihn als Freitext ein.",
-    };
-  }
-
-  // Page not found
-  if (/HTTP 404|not found/i.test(raw)) {
-    return {
-      message: "Seite nicht gefunden (404). Bitte prüfe ob die URL noch gültig ist.",
-    };
-  }
-
-  // YouTube: no subtitles / transcription available
-  if (/keine.*untertitel|no.*subtitle|no.*transcript|untertitel.*nicht/i.test(raw)) {
-    return {
-      message: "Dieses YouTube-Video hat keine Untertitel. Ohne Untertitel kann kein Rezept extrahiert werden.",
-      hint: "Videos mit automatisch generierten Untertiteln funktionieren meistens besser.",
-    };
-  }
-
-  // TikTok / Instagram: private or login-required
-  if (/tiktok.*privat|privates.*video|login.*erforderlich.*tiktok/i.test(raw)) {
-    return {
-      message: "Dieses TikTok-Video ist privat und kann nicht abgerufen werden.",
-    };
-  }
-
-  // Instagram/TikTok: no recipe found (thrown in extractFromBundle)
-  if (/instagram.*tiktok.*login|instagram\/tiktok.*login/i.test(raw) ||
-      /erfordern einen login/i.test(raw)) {
-    return {
-      message: "Kein Rezept gefunden. Instagram und TikTok erfordern einen Login für vollständige Inhalte.",
-      hint: "Kopiere den Rezepttext manuell und füge ihn als Freitext ein.",
-    };
-  }
-
-  // yt-dlp / video download errors
-  if (/yt.?dlp|video unavailable|private video|geo.?blocked|copyright/i.test(raw)) {
-    return {
-      message: "Video konnte nicht abgerufen werden. Möglicherweise ist es privat, gelöscht oder in deiner Region gesperrt.",
-    };
-  }
-
-  // Network errors
-  if (/fetch failed|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|network/i.test(raw)) {
-    return {
-      message: "Verbindungsfehler. Bitte die URL prüfen und es erneut versuchen.",
-    };
-  }
-
-  // Schema parse / Zod errors (no recipe found)
-  if (/ZodError|Expected|invalid_type|Required/i.test(raw) || raw.includes("parse")) {
-    return {
-      message: "Kein Rezept erkannt. Die Seite enthält möglicherweise kein strukturiertes Rezept.",
-    };
-  }
-
-  // No usable content (web fallback exhausted)
-  if (/kein verwertbarer inhalt|kein erkennbares rezept/i.test(raw)) {
-    return {
-      message: "Kein Rezept auf dieser Seite gefunden. Versuche eine direktere Rezept-URL oder kopiere den Text manuell.",
-    };
-  }
-
-  // Timeout with seconds if available in message
-  if (/timeout|timed out/i.test(raw)) {
-    const seconds = raw.match(/(\d+)\s*s(?:ec|econds?)?/i)?.[1];
-    return {
-      message: seconds
-        ? `Zeitüberschreitung nach ${seconds} Sekunden. Die Seite antwortet zu langsam.`
-        : "Zeitüberschreitung beim Abrufen der Seite. Bitte erneut versuchen.",
-    };
-  }
-
-  if (!raw) {
-    return {
-      message:
-        "Unerwarteter Fehler bei der Extraktion. Bitte erneut versuchen oder den Rezepttext manuell als Freitext einfuegen.",
-    };
-  }
-  return { message: raw };
+  throw failure ?? noRecipeError(text);
 }
