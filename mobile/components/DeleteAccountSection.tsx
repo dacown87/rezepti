@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
 
 import { Trash2 } from '@/components/icons';
 import { isOnline } from '@/offline/network-status';
 import { ApiRequestError, deleteAccount } from '@/utils/api';
 import { signInWithPassword, signOutLocal } from '@/utils/auth';
-import { SECURE_KEY_GROQ } from '@/utils/byok-storage';
+import { removeGroqKey } from '@/utils/byok-storage';
 
 export const DELETE_CONFIRMATION_WORD = 'LÖSCHEN';
 
@@ -25,9 +24,9 @@ async function clearLocalUserData(): Promise<void> {
     // Queue unavailable (SSR/tests) — nothing to clear.
   }
   try {
-    await SecureStore.deleteItemAsync(SECURE_KEY_GROQ);
+    await removeGroqKey();
   } catch {
-    // SecureStore is not available on every platform.
+    // Storage is not available everywhere.
   }
 }
 

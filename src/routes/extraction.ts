@@ -3,8 +3,8 @@ import type { Context } from "hono";
 import { jobManager } from "../job-manager.js";
 import { config } from "../config.js";
 import { processURL, toUserFriendlyError, buildQualityWarnings } from "../pipeline.js";
-import { assertRecipeFound } from "../import-errors.js";
-import { extractRecipeFromImage, extractRecipeFromText } from "../processors/llm.js";
+import { assertRecipeFound, noRecipeError } from "../import-errors.js";
+import { extractRecipeFromImage, extractRecipeFromText, extractVisibleTextFromImages } from "../processors/llm.js";
 import { checkFacebookRateLimit } from "../middleware/facebook-rate-limit.js";
 import { classifyURL } from "../classifier.js";
 import { consumeImportQuota, isCookidooEnabledForUser, saveRecipeToReactDb } from "../db-react.js";
@@ -17,7 +17,11 @@ import type { ExtractionJob } from "../job-manager.js";
 import { ByokValidationFailure, enforceByokValidation } from "../byok-policy.js";
 
 // In-memory store for base64 photo data, keyed by jobId (cleaned up after processing)
-const photoDataStore = new Map<string, string>();
+const photoDataStore = new Map<string, string[]>();
+// One recipe is often spread over several screenshots (ingredients, then steps).
+const MAX_PHOTOS = 5;
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+const MAX_TOTAL_PHOTO_BYTES = 25 * 1024 * 1024;
 // In-memory store for free text input, keyed by jobId
 const textDataStore = new Map<string, string>();
 
@@ -308,19 +312,24 @@ app.post("/api/v1/extract/photo", requireUserAuth(), async (c) => {
   try {
     const auth = getUserAuth(c);
     const formData = await c.req.formData();
-    const file = formData.get("file") as File | null;
+    const files = formData.getAll("file").filter((entry): entry is File => typeof entry !== "string");
     const apiKey = getApiKeyFromRequest(c);
 
-    if (!file) return c.json({ error: "Keine Datei angegeben" }, 400);
+    if (files.length === 0) return c.json({ error: "Keine Datei angegeben" }, 400);
+    if (files.length > MAX_PHOTOS) {
+      return c.json({ error: `Zu viele Bilder. Maximum: ${MAX_PHOTOS}` }, 400);
+    }
 
     const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
-    if (!allowedTypes.includes(file.type)) {
+    if (files.some((file) => !allowedTypes.includes(file.type))) {
       return c.json({ error: "Ungültiges Format. Erlaubt: JPEG, PNG, WebP" }, 400);
     }
 
-    const maxBytes = 10 * 1024 * 1024;
-    if (file.size > maxBytes) {
+    if (files.some((file) => file.size > MAX_PHOTO_BYTES)) {
       return c.json({ error: "Datei zu groß. Maximum: 10 MB" }, 400);
+    }
+    if (files.reduce((sum, file) => sum + file.size, 0) > MAX_TOTAL_PHOTO_BYTES) {
+      return c.json({ error: "Bilder zusammen zu groß. Maximum: 25 MB" }, 400);
     }
 
     const busy = concurrencyLimitResponse(c, auth.userId);
@@ -340,23 +349,23 @@ app.post("/api/v1/extract/photo", requireUserAuth(), async (c) => {
       if (quota) return quota;
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer());
-
-    let normalized: { bytes: Buffer; mime: string };
-    try {
-      normalized = await normalizeForVision(buffer);
-    } catch (error) {
-      if (error instanceof UnsupportedImageError) {
-        return c.json({ error: "Bild konnte nicht gelesen werden" }, 400);
+    // One after the other: each decoded image is large and the instance is small.
+    const dataUrls: string[] = [];
+    for (const file of files) {
+      try {
+        const normalized = await normalizeForVision(Buffer.from(await file.arrayBuffer()));
+        dataUrls.push(`data:${normalized.mime};base64,${normalized.bytes.toString("base64")}`);
+      } catch (error) {
+        if (error instanceof UnsupportedImageError) {
+          return c.json({ error: "Bild konnte nicht gelesen werden" }, 400);
+        }
+        throw error;
       }
-      throw error;
     }
-
-    const dataUrl = `data:${normalized.mime};base64,${normalized.bytes.toString("base64")}`;
 
     const userAgent = c.req.header("User-Agent");
     const job = jobManager.createJob("photo://upload", userAgent, apiKeyHash, auth.userId, auth.activeHouseholdId);
-    photoDataStore.set(job.id, dataUrl);
+    photoDataStore.set(job.id, dataUrls);
 
     setTimeout(() => {
       processPhotoJobInBackground(job.id, apiKey).catch(console.error);
@@ -379,8 +388,8 @@ app.post("/api/v1/extract/photo", requireUserAuth(), async (c) => {
 });
 
 async function processPhotoJobInBackground(jobId: string, apiKey?: string) {
-  const dataUrl = photoDataStore.get(jobId);
-  if (!dataUrl) {
+  const dataUrls = photoDataStore.get(jobId);
+  if (!dataUrls?.length) {
     jobManager.failJob(jobId, "Das Foto ist nicht mehr vorhanden. Bitte lade es noch einmal hoch.");
     return;
   }
@@ -394,7 +403,9 @@ async function processPhotoJobInBackground(jobId: string, apiKey?: string) {
     });
 
     if (jobManager.isCancelled(jobId)) throw new JobCancelledError();
-    const recipeData = await extractRecipeFromImage(dataUrl, undefined, { apiKey });
+    const recipeData = dataUrls.length === 1
+      ? await extractRecipeFromImage(dataUrls[0], undefined, { apiKey })
+      : await extractRecipeFromScreenshots(jobId, dataUrls, apiKey);
     assertRecipeFound(recipeData);
 
     if (jobManager.isCancelled(jobId)) throw new JobCancelledError();
@@ -404,7 +415,7 @@ async function processPhotoJobInBackground(jobId: string, apiKey?: string) {
     // If no Chefkoch images found, fall back to the uploaded photo itself as cover
     // image — re-encoded, metadata-free and ≤ 250 KB.
     if (imageSuggestions.length === 0 && !recipeData.imageUrl) {
-      const normalizedBuffer = Buffer.from(dataUrl.split(",")[1] ?? "", "base64");
+      const normalizedBuffer = Buffer.from(dataUrls[0].split(",")[1] ?? "", "base64");
       const stored = await toStoredRecipeImage(normalizedBuffer);
       recipeData.imageUrl = `data:${stored.mime};base64,${stored.bytes.toString("base64")}`;
     }
@@ -434,6 +445,26 @@ async function processPhotoJobInBackground(jobId: string, apiKey?: string) {
   } finally {
     photoDataStore.delete(jobId);
   }
+}
+
+// Each image is read on its own, so a request never grows with the number of
+// images; the recipe is then assembled from all texts together.
+async function extractRecipeFromScreenshots(jobId: string, dataUrls: string[], apiKey?: string) {
+  const texts: string[] = [];
+  for (const [index, dataUrl] of dataUrls.entries()) {
+    if (jobManager.isCancelled(jobId)) throw new JobCancelledError();
+    jobManager.updateJob(jobId, {
+      progress: 30 + Math.round((40 * index) / dataUrls.length),
+      currentStage: "analyzing_image",
+      message: `Bild ${index + 1} von ${dataUrls.length} wird gelesen`,
+      status: "running",
+    });
+    texts.push(await extractVisibleTextFromImages([dataUrl], { apiKey }));
+  }
+  if (jobManager.isCancelled(jobId)) throw new JobCancelledError();
+  const text = texts.filter(Boolean).join("\n\n");
+  if (!text) throw noRecipeError();
+  return extractRecipeFromText(text, undefined, { apiKey });
 }
 
 // Free text extraction endpoint

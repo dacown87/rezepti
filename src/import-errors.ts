@@ -22,7 +22,8 @@ export class ImportError extends Error {
 export function loginRequiredError(platform: string): ImportError {
   return new ImportError(
     `${platform} zeigt diesen Beitrag nur nach Anmeldung, oder er wurde gelöscht. Wir können nur öffentliche Beiträge importieren.`,
-    TEXT_OR_PHOTO_HINT,
+    "Kannst du den Beitrag selbst sehen? Dann mach Screenshots von Zutaten und Zubereitung (bis zu 5) " +
+      "und importiere sie als Foto, oder kopiere den Text und füge ihn als Freitext ein.",
   );
 }
 

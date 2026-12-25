@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readFile, readdir } from "node:fs/promises";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as cheerio from "cheerio";
 import type { ContentBundle } from "../types.js";
@@ -10,12 +9,6 @@ import { loginRequiredError } from "../import-errors.js";
 import { fetchWithCobalt, downloadFirstCobaltMedia } from "./cobalt.js";
 
 const execFileAsync = promisify(execFile);
-
-const COOKIE_PATH = join(process.cwd(), "data", "facebook-cookies.txt");
-
-function hasFacebookCookies(): boolean {
-  return existsSync(COOKIE_PATH);
-}
 
 const MAX_RETRIES = 3;
 const BASE_DELAY_MS = 1000;
@@ -76,8 +69,7 @@ export function extractOpenGraphMetadata(html: string): OpenGraphMetadata {
 async function downloadWithYtDlp(
   url: string,
   tempDir: string,
-  outTemplate: string,
-  useCookies: boolean = false
+  outTemplate: string
 ): Promise<string[]> {
   const args = [
     "--write-info-json",
@@ -86,10 +78,6 @@ async function downloadWithYtDlp(
     "--restrict-filenames",
     "-o", outTemplate,
   ];
-
-  if (useCookies && existsSync(COOKIE_PATH)) {
-    args.push("--cookies", COOKIE_PATH);
-  }
 
   args.push("--", url);
 
@@ -103,7 +91,6 @@ async function fetchFacebookVideo(
   tempDir: string
 ): Promise<ContentBundle> {
   const outTemplate = join(tempDir, "fb.%(ext)s");
-  const useCookies = hasFacebookCookies();
   let lastError: Error | undefined;
   let imageUrls: string[] = [];
   let audioPath: string | undefined;
@@ -112,7 +99,7 @@ async function fetchFacebookVideo(
 
   for (let retryCount = 0; retryCount < MAX_RETRIES; retryCount++) {
     try {
-      const files = await downloadWithYtDlp(url, tempDir, outTemplate, useCookies);
+      const files = await downloadWithYtDlp(url, tempDir, outTemplate);
 
       const infoFile = files.find((f) => f.endsWith(".info.json"));
       if (infoFile) {

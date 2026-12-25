@@ -16,11 +16,12 @@ import { FullScreenModal } from '@/components/FullScreenModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Globe, Camera, ImagePlus, CheckCircle, AlertCircle, X, UtensilsCrossed, Copy, Type } from '@/components/icons';
 import { ImagePickerModal } from '@/components/ImagePickerModal';
 import { compressIfNeeded } from '@/utils/image-compress';
+import { getGroqKey } from '@/utils/byok-storage';
+import { takeShare } from '@/sw/share-target';
 
 import { getServerUrl } from '@/utils/server-url';
 import { apiFetch, assertApiOk } from '@/utils/api';
@@ -28,8 +29,8 @@ import { openBugReportModal } from '@/utils/bug-reporting';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const GROQ_KEY_SECURE = 'groq_key';
 const PHOTO_NOTICE_KEY = 'photo_privacy_notice_ack';
+const MAX_PHOTOS = 5;
 
 type Mode = 'url' | 'text' | 'photo';
 
@@ -119,11 +120,17 @@ interface LastFailureSnapshot {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-async function getGroqKey(): Promise<string | null> {
-  try {
-    return await SecureStore.getItemAsync(GROQ_KEY_SECURE);
-  } catch {
-    return null;
+async function appendPhoto(formData: FormData, uri: string) {
+  const compressedUri = await compressIfNeeded(uri);
+  const filename = (compressedUri.split('/').pop() ?? 'photo.jpg').replace(/[?#].*$/, '') || 'photo.jpg';
+  const extensionType = filename.endsWith('.png') ? 'image/png' : 'image/jpeg';
+
+  if (Platform.OS === 'web') {
+    // On web, URIs are blob/data URLs without a file name, so the blob knows the type
+    const blob = await (await fetch(compressedUri)).blob();
+    formData.append('file', new File([blob], filename, { type: blob.type || extensionType }));
+  } else {
+    formData.append('file', { uri: compressedUri, name: filename, type: extensionType } as unknown as Blob);
   }
 }
 
@@ -133,9 +140,9 @@ export default function ExtractScreen() {
   const [mode, setMode] = useState<Mode>('url');
   const [url, setUrl] = useState('');
   const [textInput, setTextInput] = useState('');
-  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [photoUris, setPhotoUris] = useState<string[]>([]);
   // Picker that opens once the photo notice is confirmed (once per device).
-  const [pendingPicker, setPendingPicker] = useState<'camera' | 'gallery' | null>(null);
+  const [pendingPicker, setPendingPicker] = useState<'camera' | 'gallery' | 'submit' | null>(null);
   const [photoNoticeAcknowledged, setPhotoNoticeAcknowledged] = useState(false);
 
   useEffect(() => {
@@ -185,7 +192,7 @@ export default function ExtractScreen() {
       mode: input.mode,
       submittedUrl: input.mode === 'url' ? submittedUrlRef.current : undefined,
       textHint: input.mode === 'text' ? `chars:${textInput.trim().length}` : undefined,
-      photoHint: input.mode === 'photo' ? (photoUri ? 'selected_photo' : 'no_photo') : undefined,
+      photoHint: input.mode === 'photo' ? `photos:${photoUris.length}` : undefined,
       jobId: input.jobId ?? null,
       jobStatus: input.jobStatus,
       currentStage: input.currentStage ?? stage,
@@ -194,13 +201,36 @@ export default function ExtractScreen() {
       qualityWarnings: input.qualityWarnings ?? qualityWarnings,
       timestamp: new Date().toISOString(),
     });
-  }, [errorHint, photoUri, qualityWarnings, stage, textInput]);
+  }, [errorHint, photoUris, qualityWarnings, stage, textInput]);
 
   // ── Load image count setting (bei jedem Tab-Focus neu laden) ─────────────
   useFocusEffect(useCallback(() => {
     AsyncStorage.getItem('image_search_count').then((val) => {
       const n = parseInt(val ?? '4', 10);
       if ([4, 8, 16].includes(n)) setImageCount(n);
+    }).catch(() => {});
+  }, []));
+
+  // ── Aus einer anderen App geteilt (PWA share target) ──────────────────────
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'web' || typeof caches === 'undefined') return;
+    takeShare(caches).then((shared) => {
+      if (!shared) return;
+      setError(null);
+      if (shared.files.length > 0) {
+        setMode('photo');
+        setPhotoUris(shared.files.map((file) => URL.createObjectURL(file)));
+        return;
+      }
+      // Apps often share a link as "look at this https://…".
+      const link = shared.text.match(/https?:\/\/\S+/)?.[0];
+      if (link && shared.text.length - link.length < 200) {
+        setMode('url');
+        setUrl(link);
+      } else if (shared.text) {
+        setMode('text');
+        setTextInput(shared.text);
+      }
     }).catch(() => {});
   }, []));
 
@@ -331,7 +361,7 @@ export default function ExtractScreen() {
   const reset = useCallback(() => {
     setUrl('');
     setTextInput('');
-    setPhotoUri(null);
+    setPhotoUris([]);
     setIsLoading(false);
     setJobId(null);
     setProgress(0);
@@ -447,6 +477,9 @@ export default function ExtractScreen() {
   };
 
   // ── Photo pick ─────────────────────────────────────────────────────────────
+  const addPhotos = (uris: string[]) =>
+    setPhotoUris((current) => [...current, ...uris].slice(0, MAX_PHOTOS));
+
   const pickFromCamera = async () => {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') {
@@ -459,7 +492,7 @@ export default function ExtractScreen() {
       allowsEditing: false,
     });
     if (!result.canceled && result.assets[0]) {
-      setPhotoUri(result.assets[0].uri);
+      addPhotos([result.assets[0].uri]);
     }
   };
 
@@ -473,9 +506,11 @@ export default function ExtractScreen() {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.85,
       allowsEditing: false,
+      allowsMultipleSelection: true,
+      selectionLimit: MAX_PHOTOS - photoUris.length,
     });
-    if (!result.canceled && result.assets[0]) {
-      setPhotoUri(result.assets[0].uri);
+    if (!result.canceled) {
+      addPhotos(result.assets.map((asset) => asset.uri));
     }
   };
 
@@ -493,6 +528,10 @@ export default function ExtractScreen() {
     setPhotoNoticeAcknowledged(true);
     void AsyncStorage.setItem(PHOTO_NOTICE_KEY, 'true').catch(() => {});
     if (!source) return;
+    if (source === 'submit') {
+      void submitPhotos();
+      return;
+    }
     // iOS cannot present a picker while the modal is still closing. On web the
     // picker has to open synchronously, within the click.
     if (Platform.OS === 'ios') setTimeout(() => openPicker(source), 400);
@@ -500,8 +539,14 @@ export default function ExtractScreen() {
   };
 
   // ── Photo submit ───────────────────────────────────────────────────────────
-  const handlePhotoSubmit = async () => {
-    if (!photoUri) return;
+  // Shared screenshots never went through a picker, so ask before the upload.
+  const handlePhotoSubmit = () => {
+    if (photoNoticeAcknowledged) void submitPhotos();
+    else setPendingPicker('submit');
+  };
+
+  const submitPhotos = async () => {
+    if (photoUris.length === 0) return;
 
     submittedModeRef.current = 'photo';
     setIsLoading(true);
@@ -513,19 +558,8 @@ export default function ExtractScreen() {
     try {
       const groqKey = await getGroqKey();
 
-      const compressedUri = await compressIfNeeded(photoUri);
-      const filename = (compressedUri.split('/').pop() ?? 'photo.jpg').replace(/[?#].*$/, '');
-      const mimeType = filename.endsWith('.png') ? 'image/png' : 'image/jpeg';
-
       const formData = new FormData();
-      if (Platform.OS === 'web') {
-        // On web, URIs are blob/data URLs — fetch + convert to real File
-        const resp = await fetch(compressedUri);
-        const blob = await resp.blob();
-        formData.append('file', new File([blob], filename || 'photo.jpg', { type: mimeType }));
-      } else {
-        formData.append('file', { uri: compressedUri, name: filename, type: mimeType } as unknown as Blob);
-      }
+      for (const uri of photoUris) await appendPhoto(formData, uri);
 
       const headers: Record<string, string> = {};
       if (groqKey) headers['x-groq-key'] = groqKey;
@@ -908,11 +942,28 @@ export default function ExtractScreen() {
                 </View>
               </View>
             </Modal>
-            {!photoUri ? (
+            {photoUris.length > 0 && (
+              <View className="flex-row flex-wrap gap-2 mb-3">
+                {photoUris.map((uri, i) => (
+                  <View key={`${uri}-${i}`} className="relative rounded-xl overflow-hidden">
+                    <Image source={{ uri }} style={{ width: 96, height: 128 }} resizeMode="cover" />
+                    {!isLoading && (
+                      <Pressable
+                        accessibilityLabel={`Bild ${i + 1} entfernen`}
+                        onPress={() => setPhotoUris((current) => current.filter((_, index) => index !== i))}
+                        className="absolute top-1 right-1 bg-black/50 rounded-full p-1.5"
+                      >
+                        <X size={14} color="#fff" />
+                      </Pressable>
+                    )}
+                  </View>
+                ))}
+              </View>
+            )}
+            {photoUris.length < MAX_PHOTOS && !isLoading && (
               <View className="gap-3">
                 <Pressable
                   onPress={() => requestPhoto('camera')}
-                  disabled={isLoading}
                   className="flex-row items-center gap-4 border-2 border-dashed border-warm-200 dark:border-warm-700 rounded-2xl p-6"
                 >
                   <Camera size={32} color="#9E8878" />
@@ -923,57 +974,52 @@ export default function ExtractScreen() {
                 </Pressable>
                 <Pressable
                   onPress={() => requestPhoto('gallery')}
-                  disabled={isLoading}
                   className="flex-row items-center gap-4 border-2 border-dashed border-warm-200 dark:border-warm-700 rounded-2xl p-6"
                 >
                   <ImagePlus size={32} color="#9E8878" />
                   <View>
                     <Text className="font-semibold text-warm-800 dark:text-warm-100">Galerie</Text>
-                    <Text className="text-xs text-warm-500 dark:text-warm-400 mt-0.5">Foto aus der Galerie wählen</Text>
+                    <Text className="text-xs text-warm-500 dark:text-warm-400 mt-0.5">
+                      Bis zu {MAX_PHOTOS} Fotos oder Screenshots
+                    </Text>
                   </View>
                 </Pressable>
               </View>
-            ) : (
-              <View>
-                <View className="relative rounded-xl overflow-hidden mb-4">
-                  <Image
-                    source={{ uri: photoUri }}
-                    className="w-full h-56"
-                    resizeMode="cover"
-                  />
-                  {!isLoading && (
-                    <Pressable
-                      onPress={() => setPhotoUri(null)}
-                      className="absolute top-2 right-2 bg-black/50 rounded-full p-1.5"
-                    >
-                      <X size={16} color="#fff" />
-                    </Pressable>
+            )}
+            {photoUris.length > 0 && (
+              <View className="mt-3">
+                <Pressable
+                  onPress={handlePhotoSubmit}
+                  disabled={isLoading}
+                  className={`py-3.5 rounded-xl items-center ${isLoading ? 'bg-primary-200' : 'bg-primary-500'}`}
+                >
+                  {isLoading ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text className="text-white font-semibold">Extrahieren</Text>
                   )}
-                </View>
-                <View className="flex-row gap-3">
-                  <Pressable
-                    onPress={() => setPhotoUri(null)}
-                    disabled={isLoading}
-                    className="flex-1 py-3 rounded-xl border border-warm-200 dark:border-warm-700 items-center"
-                  >
-                    <Text className="text-warm-600 dark:text-warm-300 font-medium">Anderes Foto</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={handlePhotoSubmit}
-                    disabled={isLoading}
-                    className={`flex-1 py-3 rounded-xl items-center ${isLoading ? 'bg-primary-200' : 'bg-primary-500'}`}
-                  >
-                    {isLoading ? (
-                      <ActivityIndicator color="#fff" />
-                    ) : (
-                      <Text className="text-white font-semibold">Extrahieren</Text>
-                    )}
-                  </Pressable>
-                </View>
-
+                </Pressable>
                 {isLoading && <ProgressSection />}
               </View>
             )}
+          </View>
+        )}
+
+        {/* ── Ausweg, wenn ein Link nicht geht ── */}
+        {error && mode === 'url' && errorHint !== 'byok' && (
+          <View className="flex-row gap-3 mt-4">
+            <Pressable
+              onPress={() => switchMode('photo')}
+              className="flex-1 py-3 rounded-xl bg-primary-500 items-center"
+            >
+              <Text className="text-white font-semibold">Als Screenshot importieren</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => switchMode('text')}
+              className="flex-1 py-3 rounded-xl border border-warm-200 dark:border-warm-700 items-center"
+            >
+              <Text className="text-warm-700 dark:text-warm-200 font-semibold">Text einfügen</Text>
+            </Pressable>
           </View>
         )}
 

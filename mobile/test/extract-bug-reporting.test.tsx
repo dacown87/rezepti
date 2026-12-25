@@ -152,3 +152,33 @@ describe("photo privacy notice", () => {
     expect(screen.queryByText("Verstanden")).toBeNull();
   });
 });
+
+describe("screenshot import", () => {
+  it("offers screenshot and text after a failed link, and takes several images", async () => {
+    state.apiFetch.mockResolvedValue(new Response(JSON.stringify({ error: "nur nach Anmeldung" }), { status: 500 }));
+    const picker = await import("expo-image-picker");
+    vi.mocked(picker.launchImageLibraryAsync).mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: "file:///a.png" }, { uri: "file:///b.png" }],
+    } as never);
+    const { default: ExtractScreen } = await import("@/app/(tabs)/extract");
+    render(React.createElement(ExtractScreen));
+
+    fireEvent.changeText(screen.getByPlaceholderText("https://youtube.com/watch?v=…"), "https://example.com");
+    await press(screen.getByText("Extrahieren"));
+    await waitFor(() => expect(screen.getByText("nur nach Anmeldung")).toBeTruthy());
+
+    await press(screen.getByText("Als Screenshot importieren"));
+    await press(screen.getByText("Galerie"));
+    // The stored flag in this file's AsyncStorage mock is "4", so the notice shows first.
+    await press(screen.getByText("Verstanden"));
+
+    expect(picker.launchImageLibraryAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ allowsMultipleSelection: true, selectionLimit: 5 }),
+    );
+    await waitFor(() => expect(screen.getByLabelText("Bild 2 entfernen")).toBeTruthy());
+
+    await press(screen.getByLabelText("Bild 1 entfernen"));
+    expect(screen.queryByLabelText("Bild 2 entfernen")).toBeNull();
+  });
+});

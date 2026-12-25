@@ -130,9 +130,8 @@ Ob das Abmelden die Sitzung bei jeder Plattform ungültig macht, ist **nicht get
   und Benachrichtigung der Betroffenen (Art. 33, 34). [W]
 - **DSFA:** nach der DSK-Muss-Liste nicht zwingend; eine dokumentierte Schwellwertprüfung ist nötig,
   beim Server-Speicher eher eine DSFA. [W]
-- **Befund im heutigen Code:** `src/fetchers/tiktok.ts` (`prioritizeComments`) übernimmt die zehn
-  besten Kommentare **beliebiger** Personen, ohne Login. Vor einem Login-Import auf Kommentare des
-  Erstellers beschränken; auch für den Datenschutztext (Import-Plan S10) relevant.
+- **Fremde Kommentare:** Der TikTok-Fetcher hätte Kommentare beliebiger Personen übernommen (yt-dlp
+  liefert dort derzeit keine). Seit 2026-12-25 nur noch Kommentare des Erstellers.
 
 ## 5. § 25 TDDDG
 

@@ -182,12 +182,9 @@ The fetcher **exists and is called by `pipeline.ts`**, but:
 
 - `/api/v1/facebook/*` returns **`501`** since 2026-08; the credential routes
   were removed as orphaned code.
-- `facebook.ts:12-15,88` still reads cookies from `data/facebook-cookies.txt`,
-  a **global** file that applies to every user. It was deliberately left in
-  place when Pinterest's equivalent was removed — deleting it would cut the
-  only working route before the encrypted per-user path exists.
-- The file is gitignored since 2026-08-07. It is a full Facebook session; do
-  not commit it and do not copy it around.
+- `facebook.ts` uses no cookies since 2026-12-25: the global file
+  `data/facebook-cookies.txt` applied to every user and was removed. Posts that
+  need a login end in `loginRequiredError`.
 
 `src/middleware/facebook-rate-limit.ts` limits the path to 1 request/minute.
 Facebook changes its cookie format regularly, so even with a manual file the

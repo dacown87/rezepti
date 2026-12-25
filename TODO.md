@@ -16,11 +16,13 @@ Kurzfassung fuer den Wiedereinstieg — hier zuerst lesen, nicht erst die Slice-
 - [ ] **GitHub-Secret `GROQ_API_KEY` anlegen** (Betreiber), sonst prueft der naechtliche Lauf die KI-Modelle nicht
 - [ ] **Offene Import-Punkte** (Einblendungen, Bilderposts, Groq-Tarif u. a.): [Import-Plan](docs/superpowers/plans/2026-12-25-import-quellen-plan.md)
 
-### Import mit eigener Anmeldung (Stand 2026-12-25)
+### Import ohne Anmeldung bequemer (Stand 2026-12-25)
 
-- [ ] **Entscheidung Betreiber:** ohne Login (empfohlen) oder Cookies auf dem Geraet. Nichts gebaut. [Plan](docs/superpowers/plans/2026-12-25-import-login-plan.md), [Rechtsrecherche](docs/legal/2026-12-import-mit-eigener-anmeldung-recherche.md) (spricht gegen die Funktion)
-- [ ] **Messung:** Test-Cookies fehlen in der `.env`, Links fehlen; `scripts/import-login-measure.ts`
-- [ ] **Unabhaengig davon:** globale `data/facebook-cookies.txt` entfernen, TikTok nur Ersteller-Kommentare, BYOK-Key im Web speichern (Plan U1–U3)
+Entschieden: kein Login. Gebaut auf `feat/import-social-login`, noch nicht gemergt. [Plan](docs/superpowers/plans/2026-12-25-import-login-plan.md)
+
+- [ ] **Vor dem Merge:** Entwurf fuer Datenschutz §6/§10 freigeben (steht im Plan)
+- [ ] **Nach dem Deploy testen:** mehrere Screenshots, Groq-Key im Web, Teilen an die PWA (Android)
+- [ ] **Spaeter recherchieren:** andere Wege, angemeldete Beitraege zu importieren (native WebView, offizielle Schnittstellen, Browser-Erweiterung). Vorher die [Rechtsrecherche](docs/legal/2026-12-import-mit-eigener-anmeldung-recherche.md) lesen
 
 ### Offene Rechtspunkte (Stand 2026-11-21, nach Wichtigkeit, innerhalb der Stufe schnellste zuerst)
 

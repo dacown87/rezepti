@@ -10,11 +10,11 @@ import {
   Modal,
   Switch,
   Pressable,
+  Platform,
 } from 'react-native';
 import { FullScreenModal } from '@/components/FullScreenModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Eye, EyeOff, Key, Server, Info, Trash2, Save, ScrollText, Map, HelpCircle, X, ExternalLink, Sun, Moon, User, Shield } from '@/components/icons';
 import { confirmDestructive } from '@/utils/confirm';
@@ -36,7 +36,7 @@ import { usePwaUpdate } from '@/hooks/usePwaUpdate';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
 import { usePushSubscription } from '@/hooks/usePushSubscription';
 import { LOGIN_FIRST_ACCOUNT_GATE_ENABLED } from '@/utils/login-first-routing';
-import { SECURE_KEY_GROQ } from '@/utils/byok-storage';
+import { getGroqKey, removeGroqKey, saveGroqKey } from '@/utils/byok-storage';
 
 const STORAGE_KEY_FB_TOS = 'facebook_tos_accepted';
 
@@ -330,14 +330,10 @@ export default function SettingsScreen() {
 
   const loadSettings = useCallback(async () => {
     // GROQ key
-    try {
-      const storedKey = await SecureStore.getItemAsync(SECURE_KEY_GROQ);
-      if (storedKey) {
-        setGroqKey(storedKey);
-        setGroqKeyStored(true);
-      }
-    } catch {
-      // SecureStore unavailable — silently ignore
+    const storedKey = await getGroqKey();
+    if (storedKey) {
+      setGroqKey(storedKey);
+      setGroqKeyStored(true);
     }
 
     // Server URL
@@ -471,9 +467,11 @@ export default function SettingsScreen() {
     }
     setSavingGroqKey(true);
     try {
-      await SecureStore.setItemAsync(SECURE_KEY_GROQ, trimmed);
+      await saveGroqKey(trimmed);
       setGroqKeyStored(true);
-      Alert.alert('Gespeichert', 'Dein Groq API-Key wurde sicher auf dem Gerät gespeichert.');
+      Alert.alert('Gespeichert', Platform.OS === 'web'
+        ? 'Dein Groq API-Key wurde in diesem Browser gespeichert. Beim Abmelden wird er gelöscht.'
+        : 'Dein Groq API-Key wurde sicher auf dem Gerät gespeichert.');
     } catch {
       Alert.alert('Fehler', 'Der API-Key konnte nicht gespeichert werden.');
     } finally {
@@ -492,7 +490,7 @@ export default function SettingsScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await SecureStore.deleteItemAsync(SECURE_KEY_GROQ);
+              await removeGroqKey();
               setGroqKey('');
               setGroqKeyStored(false);
             } catch {
@@ -851,7 +849,7 @@ export default function SettingsScreen() {
             )}
           </View>
           <Text className="text-xs text-warm-500 dark:text-warm-400 mb-4">
-            Dein Key wird auf dem Gerät gespeichert (SecureStore) und bei Anfragen an Groq übermittelt.
+            Dein Key wird nur auf diesem Gerät bzw. in diesem Browser gespeichert und bei Anfragen an Groq übermittelt.
           </Text>
 
           <View className="flex-row items-center border border-warm-200 dark:border-warm-700 rounded-xl overflow-hidden mb-2">

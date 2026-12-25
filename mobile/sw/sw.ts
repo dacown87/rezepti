@@ -33,6 +33,7 @@ import {
 } from './cache-names.js';
 import { recipeCacheHandler } from './recipe-cache-handler.js';
 import { buildNotification, resolveClickUrl } from './push-handler.js';
+import { SHARE_TARGET_PATH, storeShare } from './share-target.js';
 
 export type { RecipeCacheHandlerDeps } from './recipe-cache-handler.js';
 export { recipeCacheHandler } from './recipe-cache-handler.js';
@@ -102,6 +103,22 @@ registerRoute(
         fetchFn: fetch,
       },
     ),
+);
+
+// ---------------------------------------------------------------------------
+// Web Share Target — screenshots, text or links shared from another app
+// ---------------------------------------------------------------------------
+registerRoute(
+  ({ url }) => url.origin === self.location.origin && url.pathname === SHARE_TARGET_PATH,
+  async ({ request }) => {
+    try {
+      await storeShare(caches, await request.formData());
+    } catch {
+      // The import screen then simply opens empty.
+    }
+    return Response.redirect('/extract', 303);
+  },
+  'POST',
 );
 
 // ---------------------------------------------------------------------------

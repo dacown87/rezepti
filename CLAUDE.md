@@ -137,7 +137,7 @@ The server (`src/index.ts`) serves the Expo web export from `public/` (with SPA 
 | `/api/v1/extract/react` | POST | Start URL extraction job (polling), `requireUserAuth`; `429` when the server-wide or per-user concurrency limit is reached |
 | `/api/v1/extract/react/:jobId` | GET/DELETE | Poll / cancel a job, only visible to the owning user (inline user check, no middleware) |
 | `/api/v1/extract/text` | POST | Start free-text extraction job (polling, min 50 chars), `requireUserAuth`; `429` when the server-wide or per-user concurrency limit is reached |
-| `/api/v1/extract/photo` | POST | Start photo extraction job (multipart, polling), `requireUserAuth`; `429` when the server-wide or per-user concurrency limit is reached (checked before the upload is read into memory) |
+| `/api/v1/extract/photo` | POST | Start photo extraction job (multipart, 1–5 `file` fields, one recipe, polling), `requireUserAuth`; `429` when the server-wide or per-user concurrency limit is reached (checked before the upload is read into memory) |
 | `/api/v1/extract/jobs` | GET | List recent jobs for the authenticated user, `requireUserAuth` |
 | `/api/v1/keys/validate` | POST | Validate BYOK API key, `requireUserAuth` |
 | `/api/v1/health` | GET | Server + DB status (readiness), open by design |
@@ -255,6 +255,8 @@ Key modules: `mobile/utils/scaling.ts` (`parseServingsNumber`, `scaleIngredient`
 - User messages: `mobile/utils/query-client.ts` (SET_USER, CLEAR_USER, SKIP_WAITING posts; per-user query-cache persistence + cold-start restore)
 
 **Build flow:** `npm run build:mobile` runs Expo export, then `postbuild:mobile` hook automatically regenerates `public/sw.js` via `npx tsx scripts/pwa/build-sw.ts`. Manual rebuild: `npx tsx scripts/pwa/build-sw.ts`.
+
+**Share target:** `share_target` in the manifest → `POST /share-target` is answered by the SW (`mobile/sw/share-target.ts`), which parks files/text in the `rd-user-share` cache and redirects to `/extract`; the screen takes them once (10 min lifetime). Android/desktop Chromium only.
 
 **Precache cap (5 MB):** `build-sw.ts` enforces `JS_SIZE_LIMIT_BYTES = 5 MB` and **excludes the PDF-export-only chunks** (`pdf-export`, `html2canvas`, `purify`) from the precache manifest (`PRECACHE_EXCLUDE`) — PDF export is an online-only action, so those chunks are served by the runtime `rd-assets` CacheFirst handler on first use instead of bloating the precache (total ≈ 4.6 MB).
 
