@@ -389,7 +389,8 @@ export default function RecipeListScreen() {
       />
       {/* Header */}
       <View className="px-4 pt-4 pb-2">
-        <View className="flex-row items-center justify-between mb-4">
+        {/* Titel + sechs Knoepfe brauchen ~425 px; auf schmaleren Handys rutschen die Knoepfe in eine zweite Zeile */}
+        <View className="flex-row flex-wrap items-center justify-between gap-y-3 mb-4">
           <Text className="text-2xl font-bold text-warm-900 dark:text-warm-50">RecipeDeck</Text>
           <View className="flex-row items-center gap-2">
             {recipes.length > 0 && (

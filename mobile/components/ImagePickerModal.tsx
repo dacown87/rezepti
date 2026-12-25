@@ -3,7 +3,7 @@ import { View, Text, Image, Pressable, ActivityIndicator, TextInput as RNTextInp
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CheckCircle, Search } from '@/components/icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getServerUrl } from '@/utils/server-url';
+import { apiFetch, assertApiOk } from '@/utils/api';
 
 interface ImagePickerModalProps {
   images: string[];
@@ -40,8 +40,8 @@ export function ImagePickerModal({ images, onSelect, onSkip, initialQuery, image
         const n = parseInt(countStr ?? '4', 10);
         return [4, 8, 16].includes(n) ? n : (imageCount ?? 4);
       })();
-      const serverUrl = await getServerUrl();
-      const res = await fetch(`${serverUrl}/api/v1/images/search?q=${encodeURIComponent(q)}&limit=${limit}`);
+      const res = await apiFetch(`/api/v1/images/search?q=${encodeURIComponent(q)}&limit=${limit}`);
+      await assertApiOk(res, `Bildersuche fehlgeschlagen (${res.status})`);
       const data = await res.json();
       setSearchResults(data.images ?? []);
     } catch {
