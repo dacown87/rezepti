@@ -10,11 +10,20 @@ const LINKS = [
 ] as const;
 
 // Fixed footer: the legal pages must be directly reachable from every page.
-export function LegalFooter() {
+// `onNavigate` runs first, so a full-screen modal can close itself.
+export function LegalFooter({ onNavigate }: { onNavigate?: () => void } = {}) {
   return (
     <View className="flex-row flex-wrap justify-center gap-x-5 border-t border-warm-200 bg-warm-50 px-3 dark:border-warm-700 dark:bg-espresso-900">
       {LINKS.map(({ label, href }) => (
-        <Pressable key={href} onPress={() => router.push(href)} accessibilityRole="link" className="py-2">
+        <Pressable
+          key={href}
+          onPress={() => {
+            onNavigate?.();
+            router.push(href);
+          }}
+          accessibilityRole="link"
+          className="py-2"
+        >
           <Text className="text-xs text-warm-600 underline dark:text-warm-300">{label}</Text>
         </Pressable>
       ))}

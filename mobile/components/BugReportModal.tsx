@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Dimensions,
-  Modal,
   Platform,
   Pressable,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { FullScreenModal } from "@/components/FullScreenModal";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Constants from "expo-constants";
 import { X } from "@/components/icons";
@@ -79,7 +79,7 @@ export default function BugReportModal({ visible, intent, onClose }: BugReportMo
   }
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <FullScreenModal visible={visible} presentationStyle="pageSheet" onClose={onClose}>
       <SafeAreaView className="flex-1 bg-white dark:bg-espresso-900">
         <View className="flex-row items-center justify-between px-5 py-4 border-b border-warm-200 dark:border-warm-700">
           <View>
@@ -145,6 +145,6 @@ export default function BugReportModal({ visible, intent, onClose }: BugReportMo
           ) : null}
         </View>
       </SafeAreaView>
-    </Modal>
+    </FullScreenModal>
   );
 }

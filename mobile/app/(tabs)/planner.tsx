@@ -4,7 +4,6 @@ import {
   Text,
   ScrollView,
   Pressable,
-  Modal,
   FlatList,
   ActivityIndicator,
   Alert,
@@ -12,6 +11,7 @@ import {
   StyleSheet,
   Platform,
 } from 'react-native';
+import { FullScreenModal } from '@/components/FullScreenModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronLeft, ChevronRight, Plus, Trash2, Calendar, X, Search, BookOpen, QrCode, ShoppingCart } from '@/components/icons';
 import { router } from 'expo-router';
@@ -159,7 +159,7 @@ function RecipePickerModal({
   );
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <FullScreenModal visible={visible} presentationStyle="pageSheet" onClose={onClose}>
       <SafeAreaView className="flex-1 bg-white dark:bg-espresso-800">
         {/* Header */}
         <View className="flex-row items-center px-4 py-3 border-b border-warm-200 dark:border-warm-700">
@@ -226,7 +226,7 @@ function RecipePickerModal({
           />
         )}
       </SafeAreaView>
-    </Modal>
+    </FullScreenModal>
   );
 }
 
@@ -246,7 +246,7 @@ function AddMethodModal({
   onScanQR: () => void;
 }) {
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <FullScreenModal visible={visible} presentationStyle="pageSheet" onClose={onClose}>
       <SafeAreaView className="flex-1 bg-white dark:bg-espresso-800">
         <View className="flex-row items-center px-4 py-3 border-b border-warm-200 dark:border-warm-700">
           <View className="flex-1">
@@ -286,7 +286,7 @@ function AddMethodModal({
           </Pressable>
         </View>
       </SafeAreaView>
-    </Modal>
+    </FullScreenModal>
   );
 }
 
@@ -302,11 +302,11 @@ function QRScannerModal({
   onScanned: (value: string) => void;
 }) {
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+    <FullScreenModal visible={visible} presentationStyle="fullScreen" onClose={onClose}>
       <View style={StyleSheet.absoluteFill}>
         <ScannerCamera onScan={onScanned} onClose={onClose} />
       </View>
-    </Modal>
+    </FullScreenModal>
   );
 }
 
