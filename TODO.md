@@ -20,7 +20,7 @@ Kurzfassung fuer den Wiedereinstieg — hier zuerst lesen, nicht erst die Slice-
 
 Entschieden: kein Login. Gebaut auf `feat/import-social-login`, noch nicht gemergt. [Plan](docs/superpowers/plans/2026-12-25-import-login-plan.md)
 
-- [ ] **Vor dem Merge:** Entwurf fuer Datenschutz §6/§10 freigeben (steht im Plan)
+- [x] Datenschutz §6/§10 freigegeben und eingetragen (2026-12-25)
 - [ ] **Nach dem Deploy testen:** mehrere Screenshots, Groq-Key im Web, Teilen an die PWA (Android)
 - [ ] **Spaeter recherchieren:** andere Wege, angemeldete Beitraege zu importieren (native WebView, offizielle Schnittstellen, Browser-Erweiterung). Vorher die [Rechtsrecherche](docs/legal/2026-12-import-mit-eigener-anmeldung-recherche.md) lesen
 

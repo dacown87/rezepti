@@ -23,15 +23,10 @@ gegen die Funktion).
 - [ ] Ein echter Import mit 5 Screenshots: Ein Import zählt **einmal** im Tageslimit, kostet aber bis zu
   6 KI-Aufrufe, und der Groq-Tarif erlaubt nur 7.000 Bild-Tokens je Minute (S4).
 
-## Datenschutztext: Entwurf, braucht Freigabe (vor dem Merge)
+## Datenschutztext
 
-§10, nach dem ersten Satz ergänzen:
-
-> Hast du einen eigenen Groq-Schlüssel hinterlegt, wird er auf deinem Gerät gespeichert, im Browser im
-> lokalen Speicher; beim Abmelden im Browser wird er gelöscht. Was du aus einer anderen App an
-> RecipeDeck teilst, liegt bis zum Öffnen des Imports auf deinem Gerät zwischengespeichert.
-
-§6: „dein hochgeladenes Foto“ → „deine hochgeladenen Fotos oder Screenshots“.
+- [x] §6 (mehrere Fotos/Screenshots) und §10 (Groq-Schlüssel, geteilte Inhalte) vom Betreiber freigegeben und
+  eingetragen (2026-12-25)
 
 ## Später: andere Wege zum Login (nur Recherche)
 
