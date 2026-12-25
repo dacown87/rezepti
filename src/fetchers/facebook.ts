@@ -6,6 +6,7 @@ import { join } from "node:path";
 import * as cheerio from "cheerio";
 import type { ContentBundle } from "../types.js";
 import { safeFetch } from "../utils/safe-fetch.js";
+import { loginRequiredError } from "../import-errors.js";
 import { fetchWithCobalt, downloadFirstCobaltMedia } from "./cobalt.js";
 
 const execFileAsync = promisify(execFile);
@@ -101,7 +102,7 @@ async function fetchFacebookVideo(
   url: string,
   tempDir: string
 ): Promise<ContentBundle> {
-  const outTemplate = join(tempDir, "fb");
+  const outTemplate = join(tempDir, "fb.%(ext)s");
   const useCookies = hasFacebookCookies();
   let lastError: Error | undefined;
   let imageUrls: string[] = [];
@@ -203,6 +204,9 @@ async function fetchFacebookOGFallback(url: string): Promise<ContentBundle> {
       headers: {
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        // Without these Facebook answers every request with HTTP 400.
+        "Accept": "text/html,application/xhtml+xml",
+        "Sec-Fetch-Mode": "navigate",
       },
     },
     { maxBytes: 3 * 1024 * 1024 },
@@ -222,6 +226,10 @@ async function fetchFacebookOGFallback(url: string): Promise<ContentBundle> {
   const description =
     $('meta[property="og:description"]').attr("content") || "";
   const imageUrl = $('meta[property="og:image"]').attr("content") || "";
+
+  // A login-only post comes back as an empty shell with status 200.
+  const hasPreview = $('meta[property="og:title"]').length > 0 || description || imageUrl;
+  if (!hasPreview) throw loginRequiredError("Facebook");
 
   return {
     url,

@@ -30,7 +30,7 @@ const SONG = "I started to cry but then remembered I can buy myself flowers, wri
 
 interface Post {
   description?: string;
-  comments?: { text: string; like_count?: number }[];
+  comments?: { text: string; author: string; author_is_uploader?: boolean }[];
   subtitles?: string;
   /** What Whisper hears in the video. */
   spoken?: string;
@@ -83,6 +83,7 @@ function fakeYtDlp(args: string[]): string {
   const givesComments = /instagram|youtube/.test(url) && flags.has("--write-comments");
   const info: Record<string, unknown> = {
     title: "Video by testkueche",
+    channel: "testkueche",
     description: post.description ?? "",
     duration: post.duration ?? 30,
     ...(imageUrls.length
@@ -110,6 +111,10 @@ function fakeFfmpeg(args: string[]): string {
   if (args.includes("-version")) return "ffmpeg version test";
   const after = (flag: string) => args[args.indexOf(flag) + 1];
   const video = JSON.parse(readFileSync(after("-i"), "utf-8")) as Post;
+  if (args.includes("-vn")) {
+    writeFileSync(args[args.length - 1], JSON.stringify(video));
+    return "";
+  }
   const [, num, den = "1"] = after("-vf").match(/fps=([\d.]+)(?:\/([\d.]+))?/)!;
   const secondsPerFrame = Number(den) / Number(num);
   const limit = args.includes("-frames:v") ? Number(after("-frames:v")) : Infinity;
@@ -214,6 +219,8 @@ const URLS = {
   facebook: "https://www.facebook.com/testkueche/videos/1000000000000001/",
   facebookPost: "https://www.facebook.com/testkueche/posts/1000000000000002",
   youtube: "https://www.youtube.com/watch?v=TESTvideo01",
+  chefkoch: "https://www.chefkoch.de/rezepte/1000000000001/Nusskuchen.html",
+  web: "https://rezepte.example/nusskuchen",
 } as const;
 
 async function importPost(source: keyof typeof URLS, post: Post) {
@@ -265,8 +272,7 @@ describe("recipe in the description", () => {
   it("TikTok", async () => {
     expectRecipe(await importPost("tiktok", { description: RECIPE_TEXT, spoken: SONG }));
   });
-  // Subtitles replace the description instead of complementing it.
-  knownBug("YouTube with subtitles that only contain small talk", async () => {
+  it("YouTube with subtitles that only contain small talk", async () => {
     expectRecipe(await importPost("youtube", {
       description: RECIPE_TEXT,
       subtitles: "Hallo und willkommen zurück in meiner Küche, die Mengen stehen wie immer unten.",
@@ -277,12 +283,18 @@ describe("recipe in the description", () => {
 describe("recipe in a comment", () => {
   const post: Post = {
     description: "Das Rezept findet ihr wie immer in den Kommentaren! #einfachkochen #backen",
-    comments: [{ text: "Wo ist das Rezept??", like_count: 40 }, { text: RECIPE_TEXT, like_count: 3 }],
+    comments: [
+      { text: "Wo ist das Rezept??", author: "fan" },
+      { text: RECIPE_TEXT, author: "testkueche", author_is_uploader: true },
+    ],
     spoken: SONG,
   };
-  // yt-dlp delivers these comments, the fetchers never ask for them.
-  knownBug("Instagram", async () => expectRecipe(await importPost("instagram", post)));
-  knownBug("YouTube", async () => expectRecipe(await importPost("youtube", post)));
+  it("Instagram", async () => expectRecipe(await importPost("instagram", post)));
+  it("YouTube", async () => expectRecipe(await importPost("youtube", post)));
+  it("ignores comments by other people", async () => {
+    const comments = [{ text: `Ich nehme lieber ${RECIPE_TEXT}`, author: "fan" }];
+    expectClearFailure(await importPost("instagram", { ...post, comments }));
+  });
   // yt-dlp cannot read comments here: say so instead of saving an empty recipe.
   it("Facebook: clear message, nothing saved", async () => {
     expectClearFailure(await importPost("facebook", post));
@@ -297,12 +309,10 @@ describe("recipe spoken in the video", () => {
   it("YouTube via subtitles", async () => {
     expectRecipe(await importPost("youtube", { description: HASHTAGS, subtitles: RECIPE_TEXT }));
   });
-  // A caption over 50 characters skips the audio. For Instagram and Facebook the
-  // video file is also not recognised because it has no extension.
-  knownBug("TikTok", async () => expectRecipe(await importPost("tiktok", post)));
-  knownBug("Instagram", async () => expectRecipe(await importPost("instagram", post)));
-  knownBug("Facebook", async () => expectRecipe(await importPost("facebook", post)));
-  knownBug("YouTube without subtitles", async () => expectRecipe(await importPost("youtube", post)));
+  it("TikTok", async () => expectRecipe(await importPost("tiktok", post)));
+  it("Instagram", async () => expectRecipe(await importPost("instagram", post)));
+  it("Facebook", async () => expectRecipe(await importPost("facebook", post)));
+  it("YouTube without subtitles", async () => expectRecipe(await importPost("youtube", post)));
 });
 
 describe("recipe shown as text in the video, audio is only music", () => {
@@ -334,8 +344,7 @@ describe("recipe in an image", () => {
     world.images.set("https://cdn.example/card.jpg", RECIPE_TEXT);
     expectRecipe(await importPost("facebookPost", { html: page("", "https://cdn.example/card.jpg") }));
   });
-  // A caption over 50 characters means the image is never looked at.
-  knownBug("Facebook photo with a hashtag caption", async () => {
+  it("Facebook photo with a hashtag caption", async () => {
     world.images.set("https://cdn.example/card.jpg", RECIPE_TEXT);
     expectRecipe(await importPost("facebookPost", { html: page(HASHTAGS, "https://cdn.example/card.jpg") }));
   });
@@ -345,6 +354,32 @@ describe("recipe in an image", () => {
       description: HASHTAGS, images: slides, html: page(HASHTAGS, "https://cdn.example/slide-0.jpg"),
     }));
   }, 15_000);
+});
+
+describe("recipe website with structured data", () => {
+  // Chefkoch sends the servings as a number, which used to abort the import.
+  it.each([
+    ["chefkoch", 4, "4"], ["web", 4, "4"], ["web", ["6", "6 Portionen"], "6"], ["web", "8 Stück", "8 Stück"],
+  ] as const)("%s with recipeYield %j", async (source, recipeYield, servings) => {
+    const recipe = {
+      "@context": "https://schema.org", "@type": "Recipe", name: "Nusskuchen", totalTime: "PT30M", recipeYield,
+      recipeIngredient: RECIPE, recipeInstructions: ["Alles verrühren und 30 Minuten backen."],
+      nutrition: { calories: "400 kcal" },
+    };
+    const imported = await importPost(source, {
+      html: `<html><head><script type="application/ld+json">${JSON.stringify(recipe)}</script></head></html>`,
+    });
+    expectRecipe(imported);
+    expect(imported.saved?.servings).toBe(servings);
+  });
+});
+
+describe("post is only visible after login", () => {
+  it("Facebook: says so when the page is an empty shell", async () => {
+    const { result, saved } = await importPost("facebookPost", { html: "<title>Facebook</title>" });
+    expect(saved).toBeUndefined();
+    expect(result.error).toMatch(/Facebook zeigt .* nur nach Anmeldung/);
+  });
 });
 
 describe("no recipe anywhere", () => {

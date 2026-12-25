@@ -58,7 +58,7 @@ const DEFAULT_MAX_REDIRECTS = 5;
  * closes DNS-rebinding windows and also applies to redirect targets — without
  * duplicating the pre-fetch check.
  */
-function makeGuardedLookup(resolve: ResolveAll): LookupFunction {
+export function makeGuardedLookup(resolve: ResolveAll): LookupFunction {
   return (hostname, options, callback) => {
     resolve(hostname, { ...options, all: true }, (err, addresses) => {
       if (err) {
@@ -73,6 +73,12 @@ function makeGuardedLookup(resolve: ResolveAll): LookupFunction {
           callback(new SsrfBlockedError(hostname, "non-public address"), "");
           return;
         }
+      }
+      // Node asks for the full list (`all`) whenever it may pick between IPv4 and
+      // IPv6, which is the default. Every entry was checked above.
+      if (options.all) {
+        callback(null, list);
+        return;
       }
       const first = list[0];
       callback(null, first.address, first.family);

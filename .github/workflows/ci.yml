@@ -427,6 +427,14 @@ jobs:
       - name: Run yt-dlp health check
         run: npm run ytdlp:health
 
+      # Echte Abrufe: KI-Modelle, Rezeptseiten, Plattformen.
+      # Bei Rot: docs/import-wartung-runbook.md
+      - name: Run import health check
+        if: always()
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: npm run import:health
+
   mobile-release-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 20

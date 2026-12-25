@@ -62,6 +62,9 @@ const SYSTEM_PROMPT = `Du bist ein Rezept-Extraktor. Deine Aufgabe:
    Verwende STATTDESSEN "ingredientGroups" und lasse "ingredients" weg.
    Bei nur einer Gruppe oder unklarer Aufteilung: immer "ingredients" verwenden.
 
+9. Erfinde nichts: Steht im Inhalt kein Rezept (z.B. nur Werbetext, Hashtags, Liedtext oder das Foto
+   eines fertigen Gerichts), gib leere Listen für "ingredients" und "steps" zurück. Rate keine Mengen.
+
 Antworte NUR mit folgendem JSON-Format, exakt diese Feldnamen:
 {
   "name": "Rezeptname auf Deutsch",

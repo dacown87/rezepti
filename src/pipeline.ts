@@ -145,9 +145,6 @@ export async function processURL(
       transcript = result.transcript;
     }
 
-    if (bundle.analysisError && !recipe.ingredients?.length && !recipe.steps?.length) {
-      throw bundle.analysisError;
-    }
     assertRecipeFound(recipe, [bundle.textContent, bundle.description].filter(Boolean).join("\n"));
 
     // Inject equipment from bundle (HTML-scraped, not LLM-generated)
@@ -231,63 +228,61 @@ interface ExtractionResult {
   transcript?: string;
 }
 
+const hasRecipe = (recipe: RecipeData) => recipe.ingredients.length > 0 || recipe.steps.length > 0;
+
+/**
+ * Looks for the recipe in the text, then in the audio, then in the images, and
+ * moves on whenever a place turns out to hold none.
+ */
 async function extractFromBundle(
   bundle: ContentBundle,
   tempDir: string,
   onEvent: EventCallback,
   options: PipelineOptions = {}
 ): Promise<ExtractionResult> {
-  const textContent =
-    bundle.subtitles || bundle.textContent || bundle.description || "";
+  const llmOptions = { apiKey: options.apiKey };
+  const caption = bundle.textContent || bundle.description || "";
+  const text = [caption, bundle.subtitles].filter(Boolean).join("\n\n");
+  // Explains a missing recipe better than "nothing found".
+  let failure: unknown = bundle.analysisError;
 
-  if (textContent.length > 50) {
-    await emit(onEvent, {
-      stage: "extracting",
-      message: "Rezept wird aus Text extrahiert...",
-    });
-    const recipe = await extractRecipeFromText(textContent, bundle.imageUrls[0], { apiKey: options.apiKey });
-    return { recipe, transcript: bundle.subtitles };
+  if (text.length > 50) {
+    await emit(onEvent, { stage: "extracting", message: "Rezept wird aus Text extrahiert..." });
+    const recipe = await extractRecipeFromText(text, bundle.imageUrls[0], llmOptions);
+    if (hasRecipe(recipe)) return { recipe, transcript: bundle.subtitles };
   }
 
   if (bundle.audioPath) {
-    await emit(onEvent, {
-      stage: "transcribing",
-      message: "Audio wird transkribiert (Whisper)...",
-    });
-    const transcript = await transcribeAudio(bundle.audioPath, tempDir, { apiKey: options.apiKey });
-    await emit(onEvent, {
-      stage: "transcribing",
-      message: "Transkription abgeschlossen.",
-    });
-
+    await emit(onEvent, { stage: "transcribing", message: "Audio wird transkribiert (Whisper)..." });
+    let transcript = "";
+    try {
+      transcript = await transcribeAudio(bundle.audioPath, tempDir, llmOptions);
+    } catch (error) {
+      failure ??= error;
+    }
     if (transcript.length > 50) {
-      await emit(onEvent, {
-        stage: "extracting",
-        message: "Rezept wird aus Transkription extrahiert...",
-      });
-      const recipe = await extractRecipeFromText(transcript, bundle.imageUrls[0], { apiKey: options.apiKey });
-      return { recipe, transcript };
+      await emit(onEvent, { stage: "extracting", message: "Rezept wird aus Transkription extrahiert..." });
+      const spoken = [caption, transcript].filter(Boolean).join("\n\n");
+      const recipe = await extractRecipeFromText(spoken, bundle.imageUrls[0], llmOptions);
+      if (hasRecipe(recipe)) return { recipe, transcript };
     }
   }
 
-  if (bundle.imageUrls.length > 0) {
-    if (bundle.isCarousel && bundle.imageUrls.length > 1) {
-      await emit(onEvent, {
-        stage: "analyzing_image",
-        message: `${bundle.imageUrls.length} Carousel-Bilder werden mit Vision-Modell analysiert...`,
-      });
-      const recipe = await extractRecipeFromImages(bundle.imageUrls, bundle.description, { apiKey: options.apiKey });
-      return { recipe };
-    }
-
-    const imageUrl = bundle.imageUrls[0];
+  // The images of a video are only its cover: a photo of the dish, not a recipe.
+  const isVideo = Boolean(bundle.audioPath || bundle.subtitles) || bundle.type === "youtube";
+  if (bundle.imageUrls.length > 0 && !isVideo) {
+    const isCarousel = bundle.isCarousel && bundle.imageUrls.length > 1;
     await emit(onEvent, {
       stage: "analyzing_image",
-      message: "Bild wird mit Vision-Modell analysiert...",
+      message: isCarousel
+        ? `${bundle.imageUrls.length} Carousel-Bilder werden mit Vision-Modell analysiert...`
+        : "Bild wird mit Vision-Modell analysiert...",
     });
-    const recipe = await extractRecipeFromImage(imageUrl, bundle.description, { apiKey: options.apiKey });
-    return { recipe };
+    const recipe = isCarousel
+      ? await extractRecipeFromImages(bundle.imageUrls, caption, llmOptions)
+      : await extractRecipeFromImage(bundle.imageUrls[0], caption, llmOptions);
+    if (hasRecipe(recipe)) return { recipe };
   }
 
-  throw noRecipeError([bundle.textContent, bundle.description].filter(Boolean).join("\n"));
+  throw failure ?? noRecipeError(text);
 }

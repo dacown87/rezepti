@@ -18,6 +18,14 @@ export class ImportError extends Error {
   }
 }
 
+/** Platforms answer the same way for login-only and deleted posts, so name both. */
+export function loginRequiredError(platform: string): ImportError {
+  return new ImportError(
+    `${platform} zeigt diesen Beitrag nur nach Anmeldung, oder er wurde gelöscht. Wir können nur öffentliche Beiträge importieren.`,
+    TEXT_OR_PHOTO_HINT,
+  );
+}
+
 /** A failed Groq call. Keeps status and code, so nobody has to guess from text. */
 export class AiServiceError extends Error {
   readonly status?: number;
@@ -147,8 +155,10 @@ function describeYtDlpError(error: unknown): UserFriendlyError | null {
   if (/\bprivate\b/i.test(reason)) {
     return { message: "Dieser Beitrag ist privat und kann nicht abgerufen werden.", hint: TEXT_OR_PHOTO_HINT };
   }
-  if (/log.?in|sign in|cookies|registered users|empty media response/i.test(reason)) {
-    return { message: `${name} zeigt diesen Beitrag nur angemeldeten Nutzern.`, hint: TEXT_OR_PHOTO_HINT };
+  // Facebook redirects login-only posts to /login.php, which yt-dlp cannot read.
+  if (/Unsupported URL: \S*\/login/i.test(output) || /log.?in|sign in|cookies|registered users|empty media response/i.test(reason)) {
+    const { message, hint } = loginRequiredError(name);
+    return { message, hint };
   }
   if (/your (country|region|location)|geo/i.test(reason)) {
     return { message: "Dieses Video ist in unserer Region gesperrt.", hint: TEXT_OR_PHOTO_HINT };

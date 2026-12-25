@@ -29,6 +29,7 @@ Multi-user since June 2026: Supabase Auth with a login-first gate, Row Level Sec
 - `npm run perf:budget:suggest` — Compute p50/p75/p95 and p95+10% budget suggestions from method-marked complete history runs
 - `npm test` — Run tests (Vitest)
 - `npx tsc` — Type-check (noEmit, strict mode)
+- `npm run import:health` — real requests against Groq models, two recipe sites and TikTok/Instagram/Facebook; runs nightly, see `docs/import-wartung-runbook.md`
 - `npm run lint:dead` — knip report (dead files, unused/unlisted dependencies, unused exports), never fails
 - `npm run lint:dead:ci` — gated subset (files/dependencies/unlisted/unresolved/binaries), currently green
 - `npm run mobile:release-gate` — the exact composite script CI runs; run this whole, not its parts
