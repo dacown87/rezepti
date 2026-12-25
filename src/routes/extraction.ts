@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import { jobManager } from "../job-manager.js";
 import { config } from "../config.js";
 import { processURL, toUserFriendlyError, buildQualityWarnings } from "../pipeline.js";
+import { assertRecipeFound } from "../import-errors.js";
 import { extractRecipeFromImage, extractRecipeFromText } from "../processors/llm.js";
 import { checkFacebookRateLimit } from "../middleware/facebook-rate-limit.js";
 import { classifyURL } from "../classifier.js";
@@ -380,7 +381,7 @@ app.post("/api/v1/extract/photo", requireUserAuth(), async (c) => {
 async function processPhotoJobInBackground(jobId: string, apiKey?: string) {
   const dataUrl = photoDataStore.get(jobId);
   if (!dataUrl) {
-    jobManager.failJob(jobId, "Foto-Daten nicht gefunden");
+    jobManager.failJob(jobId, "Das Foto ist nicht mehr vorhanden. Bitte lade es noch einmal hoch.");
     return;
   }
   try {
@@ -394,6 +395,7 @@ async function processPhotoJobInBackground(jobId: string, apiKey?: string) {
 
     if (jobManager.isCancelled(jobId)) throw new JobCancelledError();
     const recipeData = await extractRecipeFromImage(dataUrl, undefined, { apiKey });
+    assertRecipeFound(recipeData);
 
     if (jobManager.isCancelled(jobId)) throw new JobCancelledError();
     jobManager.updateJob(jobId, { progress: 75, currentStage: "exporting", message: "Bilder werden gesucht", status: "running" });
@@ -496,7 +498,7 @@ app.post("/api/v1/extract/text", requireUserAuth(), async (c) => {
 async function processTextJobInBackground(jobId: string, apiKey?: string) {
   const text = textDataStore.get(jobId);
   if (!text) {
-    jobManager.failJob(jobId, "Text-Daten nicht gefunden");
+    jobManager.failJob(jobId, "Der Text ist nicht mehr vorhanden. Bitte füge ihn noch einmal ein.");
     return;
   }
   try {
@@ -505,6 +507,7 @@ async function processTextJobInBackground(jobId: string, apiKey?: string) {
 
     if (jobManager.isCancelled(jobId)) throw new JobCancelledError();
     const recipeData = await extractRecipeFromText(text, undefined, { apiKey });
+    assertRecipeFound(recipeData);
 
     if (jobManager.isCancelled(jobId)) throw new JobCancelledError();
     jobManager.updateJob(jobId, { progress: 75, currentStage: "exporting", message: "Bilder werden gesucht", status: "running" });
@@ -598,7 +601,7 @@ async function processJobInBackground(jobId: string, userApiKey?: string) {
       if (result.success) {
         jobManager.completeJob(jobId, result);
       } else {
-        jobManager.failJob(jobId, result.error || "Unknown error", result.hint);
+        jobManager.failJob(jobId, result.error || "Der Import ist fehlgeschlagen.", result.hint);
       }
 
     } finally {
@@ -610,10 +613,8 @@ async function processJobInBackground(jobId: string, userApiKey?: string) {
       return;
     }
     console.error(`Background job ${jobId} failed:`, error);
-    jobManager.failJob(
-      jobId,
-      error instanceof Error ? error.message : "Unknown background error"
-    );
+    const { message, hint } = toUserFriendlyError(error);
+    jobManager.failJob(jobId, message, hint);
   }
 }
 

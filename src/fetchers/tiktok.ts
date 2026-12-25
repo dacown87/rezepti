@@ -9,6 +9,12 @@ import { extractVisibleTextFromImages } from "../processors/llm.js";
 
 const execFileAsync = promisify(execFile);
 
+// Groq bills every image at a flat ~2,000 tokens and the free tier allows only
+// 7,000 vision tokens per minute, so frames are tiled into contact sheets.
+// Measured: 3x3 keeps amounts readable, 4x4 makes the model misread them.
+const SHEET_COLUMNS = 3;
+const FRAMES_PER_SHEET = SHEET_COLUMNS * SHEET_COLUMNS;
+
 const TIKTOK_REGIONS = ["de", "us", "fr", "uk", "ca", "au"];
 
 export function extractHashtags(text: string): string[] {
@@ -49,12 +55,11 @@ async function fetchTikTokWithRegion(
   region?: string,
   proxyUrl?: string
 ): Promise<{ files: string[]; region?: string }> {
-  const outTemplate = join(tempDir, "tiktok");
+  const outTemplate = join(tempDir, "tiktok.%(ext)s");
   const args = [
     "--write-info-json",
     "--write-thumbnail",
     "--write-comments",
-    "--comments-limit", "50",
     "--restrict-filenames",
     "-o", outTemplate,
   ];
@@ -85,6 +90,7 @@ export async function fetchTikTok(
   let imageUrls: string[] = [];
   let audioPath: string | undefined;
   let comments: string[] = [];
+  let durationSeconds: number | undefined;
 
   const proxyUrl = config.tiktok.proxyUrl || undefined;
 
@@ -100,6 +106,7 @@ export async function fetchTikTok(
             await readFile(join(tempDir, infoFile), "utf-8")
           );
           title = info.title || info.fulltitle || "";
+          durationSeconds = info.duration;
           description = info.description || "";
 
           if (info.thumbnail) {
@@ -122,13 +129,9 @@ export async function fetchTikTok(
       break;
     } catch (error: any) {
       lastError = error;
-      const errorMsg = error.message || "";
-      if (
-        errorMsg.includes("Private") ||
-        errorMsg.includes("Deleted") ||
-        errorMsg.includes("HTTP Error 403")
-      ) {
-        throw new Error("TikTok-Inhalt ist privat, gelöscht oder nicht verfügbar");
+      // Another region does not help here; toUserFriendlyError explains the cause.
+      if (error.code === "ENOENT" || /\b(private|deleted)\b|HTTP Error 403/i.test(error.stderr || "")) {
+        throw error;
       }
       continue;
     }
@@ -141,6 +144,7 @@ export async function fetchTikTok(
       if (infoFile) {
         const info = JSON.parse(await readFile(join(tempDir, infoFile), "utf-8"));
         title = info.title || info.fulltitle || "";
+        durationSeconds = info.duration;
         description = info.description || "";
         if (info.thumbnail) imageUrls.push(info.thumbnail);
         if (info.thumbnails) {
@@ -185,9 +189,18 @@ export async function fetchTikTok(
     audioPath = join(tempDir, mediaFile);
   }
 
+  if (lastError && !title && !audioPath && imageUrls.length === 0) {
+    throw lastError;
+  }
+
   let videoOcrText = "";
+  let analysisError: unknown;
   if (audioPath && config.tiktok.ocrEnabled) {
-    videoOcrText = await extractTextFromVideoFrames(audioPath, tempDir, options);
+    videoOcrText = await extractTextFromVideoFrames(audioPath, tempDir, {
+      ...options,
+      durationSeconds,
+      onError: (error) => { analysisError = error; },
+    });
   }
 
   const combinedText = [
@@ -205,6 +218,8 @@ export async function fetchTikTok(
     imageUrls: [...new Set(imageUrls)].slice(0, 10),
     audioPath,
     schemaRecipe: null,
+    hasVideoText: videoOcrText.length > 0,
+    analysisError,
   };
 }
 
@@ -220,7 +235,7 @@ async function isFfmpegAvailable(): Promise<boolean> {
 export async function extractTextFromVideoFrames(
   videoPath: string,
   tempDir: string,
-  options: { apiKey?: string } = {}
+  options: { apiKey?: string; durationSeconds?: number; onError?: (error: unknown) => void } = {}
 ): Promise<string> {
   if (!config.tiktok.ocrEnabled) return "";
 
@@ -230,12 +245,17 @@ export async function extractTextFromVideoFrames(
   }
 
   try {
+    // Spread the frames over the whole video, at most one per second. Otherwise
+    // everything after the first `maxOcrFrames` seconds would be missed.
+    const { maxOcrFrames } = config.tiktok;
+    const seconds = Math.max(Math.ceil(options.durationSeconds ?? 0), maxOcrFrames);
+    const sheetCount = Math.ceil(maxOcrFrames / FRAMES_PER_SHEET);
     const framePattern = join(tempDir, "tiktok-frame-%04d.jpg");
     await execFileAsync("ffmpeg", [
       "-i", videoPath,
-      "-vf", "fps=1,scale=1280:720",
+      "-vf", `fps=${maxOcrFrames}/${seconds},scale=360:-2,tile=${SHEET_COLUMNS}x${SHEET_COLUMNS}`,
       "-q:v", "2",
-      "-frames:v", String(config.tiktok.maxOcrFrames),
+      "-frames:v", String(sheetCount),
       framePattern,
     ], { timeout: 120_000 });
 
@@ -243,7 +263,7 @@ export async function extractTextFromVideoFrames(
     const frameFiles = files
       .filter((f) => f.startsWith("tiktok-frame-") && /\.(jpg|jpeg)$/i.test(f))
       .sort()
-      .slice(0, config.tiktok.maxOcrFrames);
+      .slice(0, sheetCount);
 
     if (frameFiles.length === 0) return "";
 
@@ -257,6 +277,7 @@ export async function extractTextFromVideoFrames(
       return await extractVisibleTextFromImages(imageUrls, { apiKey: options.apiKey });
     } catch (error) {
       console.warn("[tiktok-ocr] LLM-Aufruf fehlgeschlagen:", error instanceof Error ? error.message : "unknown");
+      options.onError?.(error);
     }
 
     return "";

@@ -4,8 +4,8 @@ export const config = {
   groq: {
     apiKey:        process.env.GROQ_API_KEY || "",
     baseUrl:       process.env.GROQ_BASE_URL || "https://api.groq.com/openai/v1",
-    textModel:     process.env.GROQ_TEXT_MODEL    || "llama-3.3-70b-versatile",
-    visionModel:   process.env.GROQ_VISION_MODEL  || "meta-llama/llama-4-scout-17b-16e-instruct",
+    textModel:     process.env.GROQ_TEXT_MODEL    || "openai/gpt-oss-120b",
+    visionModel:   process.env.GROQ_VISION_MODEL  || "qwen/qwen3.8-27b",
     whisperModel:  process.env.GROQ_WHISPER_MODEL || "whisper-large-v3-turbo",
   },
   supabase: {
@@ -18,7 +18,7 @@ export const config = {
   },
   tiktok: {
     ocrEnabled: process.env.TIKTOK_OCR_ENABLED !== "false",
-    maxOcrFrames: parseInt(process.env.TIKTOK_MAX_OCR_FRAMES || "10", 10),
+    maxOcrFrames: parseInt(process.env.TIKTOK_MAX_OCR_FRAMES || "27", 10),
     proxyUrl: process.env.TIKTOK_PROXY_URL || "",
   },
   cobalt: {

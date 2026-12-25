@@ -99,7 +99,7 @@ Exports: `extractHashtags`, `detectCarousel`, `tempDirFromFilename`.
 `prioritizeComments` promotes useful comments.
 
 **Frame OCR:** if `TIKTOK_OCR_ENABLED` is not `false` and `ffmpeg` is present,
-`extractTextFromVideoFrames` cuts up to `TIKTOK_MAX_OCR_FRAMES` (default 10)
+`extractTextFromVideoFrames` cuts up to `TIKTOK_MAX_OCR_FRAMES` (default 27, tiled into 3x3 contact sheets)
 frames and sends them to the vision model. Without `ffmpeg` the OCR is skipped
 silently and the rest keeps working. The BYOK key is passed through.
 

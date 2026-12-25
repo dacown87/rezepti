@@ -1,6 +1,7 @@
 import { createReadStream } from "node:fs";
 import OpenAI from "openai";
 import { config } from "../config.js";
+import { AiServiceError } from "../import-errors.js";
 
 export interface WhisperOptions {
   apiKey?: string;
@@ -23,10 +24,13 @@ export async function transcribeAudio(
   options: WhisperOptions = {}
 ): Promise<string> {
   const groq = createGroqClient(options.apiKey);
-  const response = await groq.audio.transcriptions.create({
-    file:  createReadStream(audioPath) as unknown as File,
-    model: config.groq.whisperModel,
-  });
-
-  return response.text.trim();
+  try {
+    const response = await groq.audio.transcriptions.create({
+      file:  createReadStream(audioPath) as unknown as File,
+      model: config.groq.whisperModel,
+    });
+    return response.text.trim();
+  } catch (error) {
+    throw new AiServiceError(error, Boolean(options.apiKey));
+  }
 }

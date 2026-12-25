@@ -9,7 +9,7 @@ Rezepte aus URLs extrahieren — YouTube, Instagram, TikTok, Webseiten, Cookidoo
 ## Features
 
 - **Extraktion** aus YouTube, Instagram, TikTok, Webseiten, Cookidoo, Foto-Import
-- **KI-Analyse** via Groq (Llama 3.3 / Llama 4 / Whisper) — Text, Audio, Bild
+- **KI-Analyse** via Groq (GPT-OSS 120B / Qwen 3.8 / Whisper) — Text, Audio, Bild
 - **Rezeptverwaltung** — Inline-Bearbeitung, Bewertung, Notizen, Tags, Kategorien
 - **Kochmodus** — Vollbild, Wake Lock, Portionsscaler
 - **Meal Planner** — 7-Tage-Plan mit Drag & Drop
@@ -129,8 +129,8 @@ Aktueller Stand 2026-06-08: `schedule`-Runs werden weiter mit `PERF_ENFORCEMENT_
 | `STAGING_AUTH_ADMIN_PASSWORD` | | Staging-only Admin-Passwort |
 | `STAGING_AUTH_HOUSEHOLD_SLUG` | | Staging-only Testhaushalt fuer spaetere Household-Smokes |
 | `PORT` | | Server-Port (Standard: `3000`) |
-| `GROQ_TEXT_MODEL` | | Standard: `llama-3.3-70b-versatile` |
-| `GROQ_VISION_MODEL` | | Standard: `meta-llama/llama-4-scout-17b-16e-instruct` |
+| `GROQ_TEXT_MODEL` | | Standard: `openai/gpt-oss-120b` |
+| `GROQ_VISION_MODEL` | | Standard: `qwen/qwen3.8-27b` |
 | `GROQ_WHISPER_MODEL` | | Standard: `whisper-large-v3-turbo` |
 | `COOKIDOO_EMAIL` | | Thermomix-Login (optional) |
 | `COOKIDOO_PASSWORD` | | Thermomix-Passwort (optional) |
@@ -255,7 +255,7 @@ Fresh-User-Smoke und Cleanup-Details stehen im Runbook: [docs/auth-runbook-route
 | Backend | [Hono.js](https://hono.dev) + TypeScript |
 | Datenbank | [Supabase](https://supabase.com) PostgreSQL + [Drizzle ORM](https://orm.drizzle.team) |
 | Frontend | [Expo](https://expo.dev) (React Native Web) + TypeScript + Tailwind CSS |
-| KI | [Groq API](https://console.groq.com) — Llama 3.3 / Llama 4 Scout / Whisper |
+| KI | [Groq API](https://console.groq.com) — GPT-OSS 120B / Qwen 3.8 / Whisper |
 | Video | [yt-dlp](https://github.com/yt-dlp/yt-dlp) (via pip3 im Docker-Image) |
 | Deployment | Docker → [Northflank](https://northflank.com) |
 | CI/CD | GitHub Actions → Docker Hub (`dacown/rezepti:latest`) |

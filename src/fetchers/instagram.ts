@@ -100,7 +100,7 @@ async function detectCarouselAndDownload(
         errorMsg.includes("login_required") ||
         errorMsg.includes("HTTP Error 403")
       ) {
-        throw new Error("Instagram-Inhalt ist privat, gelöscht oder nicht verfügbar");
+        throw error;
       }
 
       if (errorMsg.includes("Rate limit") || errorMsg.includes("429")) {
@@ -307,7 +307,10 @@ export async function fetchInstagram(
     }
 
     console.log("[instagram] Cobalt failed, falling back to web scraping");
-    return fetchInstagramWebScraping(url);
+    const webResult = await fetchInstagramWebScraping(url);
+    // Nothing found either: the original error explains why.
+    if (!webResult.textContent && webResult.imageUrls.length === 0) throw error;
+    return webResult;
   }
 
   const maxImages = isCarousel ? carouselCount : 5;

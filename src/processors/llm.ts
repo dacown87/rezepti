@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import { config } from "../config.js";
+import { AiServiceError } from "../import-errors.js";
 import { RecipeDataSchema, type RecipeData } from "../types.js";
 
 export interface LlmOptions {
@@ -11,6 +12,34 @@ function createGroqClient(apiKey?: string): OpenAI {
     apiKey: apiKey || config.groq.apiKey,
     baseURL: config.groq.baseUrl,
   });
+}
+
+// Groq's vision model accepts at most three images per request.
+const MAX_IMAGES_PER_REQUEST = 3;
+
+/**
+ * Reasoning tokens count against max_tokens, so keep them small. Only sent to
+ * models that know the parameter; overrides (e.g. Ollama) stay untouched.
+ */
+function reasoningParams(model: string): { reasoning_effort?: "low" | "none" } {
+  if (model.startsWith("openai/gpt-oss-")) return { reasoning_effort: "low" };
+  if (model.startsWith("qwen/qwen3.8-")) return { reasoning_effort: "none" };
+  return {};
+}
+
+async function createCompletion(
+  request: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming,
+  options: LlmOptions,
+): Promise<string> {
+  try {
+    const response = await createGroqClient(options.apiKey).chat.completions.create({
+      ...request,
+      ...reasoningParams(request.model),
+    });
+    return response.choices[0].message.content ?? "";
+  } catch (error) {
+    throw new AiServiceError(error, Boolean(options.apiKey));
+  }
 }
 
 const SYSTEM_PROMPT = `Du bist ein Rezept-Extraktor. Deine Aufgabe:
@@ -74,15 +103,18 @@ async function chatJSON(
   model: string,
   options: LlmOptions = {}
 ): Promise<unknown> {
-  const groq = createGroqClient(options.apiKey);
-  const response = await groq.chat.completions.create({
+  const content = await createCompletion({
     model,
     messages,
     response_format: { type: "json_object" },
     temperature: 0.3,
     max_tokens: 4096,
-  });
-  return JSON.parse(response.choices[0].message.content ?? "{}");
+  }, options);
+  try {
+    return JSON.parse(content || "{}");
+  } catch {
+    throw new AiServiceError({ status: 400, code: "invalid_json", message: "Model returned invalid JSON" }, Boolean(options.apiKey));
+  }
 }
 
 async function chatText(
@@ -90,14 +122,13 @@ async function chatText(
   model: string,
   options: LlmOptions = {}
 ): Promise<string> {
-  const groq = createGroqClient(options.apiKey);
-  const response = await groq.chat.completions.create({
+  const content = await createCompletion({
     model,
     messages,
-    temperature: 0.1,
+    temperature: 0,
     max_tokens: 2048,
-  });
-  return (response.choices[0].message.content ?? "").trim();
+  }, options);
+  return content.trim();
 }
 
 export async function extractVisibleTextFromImages(
@@ -105,6 +136,18 @@ export async function extractVisibleTextFromImages(
   options: LlmOptions = {}
 ): Promise<string> {
   if (imageUrls.length === 0) return "";
+
+  if (imageUrls.length > MAX_IMAGES_PER_REQUEST) {
+    const batches: string[][] = [];
+    for (let i = 0; i < imageUrls.length; i += MAX_IMAGES_PER_REQUEST) {
+      batches.push(imageUrls.slice(i, i + MAX_IMAGES_PER_REQUEST));
+    }
+    const results = await Promise.allSettled(batches.map((batch) => extractVisibleTextFromImages(batch, options)));
+    const texts = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    // One lost batch is tolerable, losing all of them is an error.
+    if (texts.length === 0) throw (results[0] as PromiseRejectedResult).reason;
+    return texts.filter(Boolean).join("\n");
+  }
 
   const imageParts: OpenAI.Chat.ChatCompletionContentPart[] = imageUrls.map((url) => ({
     type: "image_url" as const,
@@ -114,7 +157,9 @@ export async function extractVisibleTextFromImages(
   const prompt: OpenAI.Chat.ChatCompletionContentPart = {
     type: "text",
     text:
-      "Lies den sichtbaren Text aus diesen TikTok-Frames ab. " +
+      "Lies den sichtbaren Text aus diesen Bildern ab. " +
+      "Zeigt ein Bild mehrere Videobilder als Raster, lies sie zeilenweise von links nach rechts. " +
+      "Übernimm Mengen und Einheiten genau so, wie sie dort stehen. " +
       "Gib nur den erkannten Text zurück, ohne JSON, ohne Rezeptstruktur und ohne Erklärungen. " +
       "Wenn kein lesbarer Text sichtbar ist, antworte mit einem leeren String.",
   };
@@ -185,6 +230,11 @@ export async function extractRecipeFromImages(
   additionalText?: string,
   options: LlmOptions = {}
 ): Promise<RecipeData> {
+  if (imageUrls.length > MAX_IMAGES_PER_REQUEST) {
+    const visibleText = await extractVisibleTextFromImages(imageUrls, options);
+    return extractRecipeFromText([additionalText, visibleText].filter(Boolean).join("\n\n"), imageUrls[0], options);
+  }
+
   const imageParts: OpenAI.Chat.ChatCompletionContentPart[] = imageUrls.map((url) => ({
     type: "image_url" as const,
     image_url: { url },

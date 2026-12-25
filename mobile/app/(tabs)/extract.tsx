@@ -984,6 +984,9 @@ export default function ExtractScreen() {
               <AlertCircle size={18} color="#dc2626" />
               <View className="flex-1">
                 <Text className="text-red-700 text-sm leading-relaxed">{error}</Text>
+                {errorHint && errorHint !== 'byok' && (
+                  <Text className="text-red-600 text-sm leading-relaxed mt-2">{errorHint}</Text>
+                )}
               </View>
               <View className="flex-row gap-2">
                 <Pressable

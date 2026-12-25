@@ -7,7 +7,7 @@
 RecipeDeck extracts recipes from URLs (YouTube, Instagram, TikTok, Cookidoo,
 Chefkoch, generic web pages), free text and photo uploads, and stores them in
 **Supabase PostgreSQL**. Recipes are processed and output in German. Groq
-(Llama models) does extraction and translation, with fallback paths through
+does extraction and translation, with fallback paths through
 schema.org parsing, audio transcription and vision models.
 
 The frontend is Expo React Native (`mobile/`) — one codebase for Web, Android
@@ -99,7 +99,7 @@ The repository, Docker image and Northflank service are still named `rezepti`.
 
 ## External Dependencies
 
-- **Groq API** — LLM extraction (Llama 3.3 70B, Llama 4 Scout, Whisper turbo)
+- **Groq API** — LLM extraction (GPT-OSS 120B, Qwen 3.8 27B, Whisper turbo)
 - **Supabase** — PostgreSQL, Auth, Row Level Security
 - **yt-dlp** — YouTube / Instagram / TikTok / Facebook downloading (required)
 - **ffmpeg** — optional, only for TikTok frame OCR

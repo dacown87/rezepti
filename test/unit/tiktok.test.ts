@@ -19,7 +19,7 @@ vi.mock('../../src/config.js', () => ({
   config: {
     tiktok: {
       ocrEnabled: true,
-      maxOcrFrames: 10,
+      maxOcrFrames: 27,
       proxyUrl: '',
     },
   },
@@ -201,7 +201,7 @@ describe('tiktok-fetcher', () => {
       expect(typeof extractTextFromVideoFrames).toBe('function')
     })
 
-    it('sends all extracted frames to the plaintext vision helper once', async () => {
+    it('sends all extracted contact sheets to the plaintext vision helper once', async () => {
       mockExecFile.mockImplementation((_command, _args, optionsOrCallback, maybeCallback) => {
         const callback = typeof optionsOrCallback === 'function' ? optionsOrCallback : maybeCallback
         callback(null, { stdout: '', stderr: '' })

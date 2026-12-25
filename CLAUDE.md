@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-RecipeDeck is a TypeScript web service that extracts recipes from URLs (YouTube, Instagram, TikTok, web pages), free text, and photo uploads, then saves them to Supabase PostgreSQL. Recipes are processed and output in German. It uses Groq API (Llama models) for extraction/translation, with fallback paths through schema.org parsing, audio transcription, and vision models.
+RecipeDeck is a TypeScript web service that extracts recipes from URLs (YouTube, Instagram, TikTok, web pages), free text, and photo uploads, then saves them to Supabase PostgreSQL. Recipes are processed and output in German. It uses Groq API for extraction/translation, with fallback paths through schema.org parsing, audio transcription, and vision models.
 
 The product is called **RecipeDeck**; the repository, Docker image and Northflank service are still named `rezepti`. Both names refer to the same thing.
 
@@ -89,6 +89,7 @@ The server (`src/index.ts`) serves the Expo web export from `public/` (with SPA 
   - `web.ts` — thin re-export (keeps existing imports stable)
 - `src/processors/llm.ts` — Groq API via OpenAI SDK for recipe extraction, refinement, image analysis, and nutrition estimates; creates clients per call so BYOK jobs do not mutate server env
 - `src/processors/schema-org.ts` — Fast path: parses schema.org/Recipe JSON-LD
+- `src/import-errors.ts` — translates every import failure into a German message (`toUserFriendlyError`); throw `ImportError` for ready-made user texts, never show raw errors. `assertRecipeFound` rejects empty recipes
 - `src/processors/whisper.ts` — Audio transcription via Groq Whisper API; supports per-job BYOK
 - `src/processors/ingredient-parser.ts` — `parseIngredient(raw)` → `{amount, unit, food, note?}`; ephemeral (no DB field)
 - `src/db-react.ts` — PostgreSQL connection (postgres-js + Drizzle ORM) and **all** data access; ~2,800 lines, 86 exported functions (120 exports incl. types). Every recipe query goes through the internal `recipeVisibilityForAuth(auth)` clause — never query `recipes` without it
@@ -107,9 +108,9 @@ The server (`src/index.ts`) serves the Expo web export from `public/` (with SPA 
 
 **Extraction paths** (tried in order):
 1. schema.org/Recipe JSON-LD (web only, fastest)
-2. LLM text extraction from subtitles or page text (Groq Llama 3.3 70B)
+2. LLM text extraction from subtitles or page text (Groq `openai/gpt-oss-120b`)
 3. Audio transcription (Groq Whisper) → LLM extraction
-4. Vision model on images (Groq Llama 4 Scout, fallback)
+4. Vision model on images (Groq `qwen/qwen3.8-27b`, max. 3 images per request, fallback)
 
 **API Endpoints** (complete as of 2026-08-07; source of truth is `src/routes/*.ts`):
 

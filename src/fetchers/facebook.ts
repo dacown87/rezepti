@@ -155,27 +155,12 @@ async function fetchFacebookVideo(
       lastError = error;
       const errorMsg = (error.message || "") + " " + (error.stderr || "");
 
-      if (errorMsg.includes("login_required") || errorMsg.includes("Login required")) {
-        throw new Error(
-          "Facebook-Login erforderlich. Bitte Facebook-Cookies in den Einstellungen hinterlegen."
-        );
-      }
-
+      // Retrying does not help here; toUserFriendlyError explains the cause.
       if (
-        errorMsg.includes("Private") ||
-        errorMsg.includes("Deleted") ||
-        errorMsg.includes("unavailable") ||
-        errorMsg.includes("HTTP Error 403")
+        error.code === "ENOENT" ||
+        /login.?required|private|deleted|unavailable|HTTP Error 403|No video formats found/i.test(error.stderr || "")
       ) {
-        throw new Error(
-          "Facebook-Video ist privat, gelöscht oder nicht verfügbar"
-        );
-      }
-
-      if (errorMsg.includes("No video formats found")) {
-        throw new Error(
-          "Facebook-Reel konnte nicht abgerufen werden (yt-dlp veraltet oder Facebook API geändert)."
-        );
+        throw error;
       }
 
       if (errorMsg.includes("Rate limit") || errorMsg.includes("429")) {
@@ -224,7 +209,7 @@ async function fetchFacebookOGFallback(url: string): Promise<ContentBundle> {
   );
 
   if (!response.ok) {
-    throw new Error(`Facebook-Seite konnte nicht geladen werden: ${response.status}`);
+    throw new Error(`HTTP ${response.status} beim Abrufen von ${url}`);
   }
 
   const html = await response.text();
@@ -297,9 +282,7 @@ export async function fetchFacebook(
     try {
       return await fetchFacebookOGFallback(url);
     } catch {
-      throw new Error(
-        "Facebook-Video ist privat, gelöscht oder nicht verfügbar"
-      );
+      throw error;
     }
   }
 }

@@ -422,7 +422,7 @@ jobs:
       # System-Python als externally-managed markieren (PEP 668) — ohne das
       # Flag bricht pip3 install auf neueren runner-images ab.
       - name: Install yt-dlp
-        run: pip3 install --no-cache-dir --break-system-packages --upgrade yt-dlp
+        run: pip3 install --no-cache-dir --break-system-packages --upgrade "yt-dlp[default,curl-cffi]"
 
       - name: Run yt-dlp health check
         run: npm run ytdlp:health
