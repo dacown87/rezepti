@@ -16,6 +16,12 @@ Kurzfassung fuer den Wiedereinstieg — hier zuerst lesen, nicht erst die Slice-
 - [ ] **GitHub-Secret `GROQ_API_KEY` anlegen** (Betreiber), sonst prueft der naechtliche Lauf die KI-Modelle nicht
 - [ ] **Offene Import-Punkte** (Einblendungen, Bilderposts, Groq-Tarif u. a.): [Import-Plan](docs/superpowers/plans/2026-12-25-import-quellen-plan.md)
 
+### Import mit eigener Anmeldung (Stand 2026-12-25)
+
+- [ ] **Entscheidung Betreiber:** ohne Login (empfohlen) oder Cookies auf dem Geraet. Nichts gebaut. [Plan](docs/superpowers/plans/2026-12-25-import-login-plan.md), [Rechtsrecherche](docs/legal/2026-12-import-mit-eigener-anmeldung-recherche.md) (spricht gegen die Funktion)
+- [ ] **Messung:** Test-Cookies fehlen in der `.env`, Links fehlen; `scripts/import-login-measure.ts`
+- [ ] **Unabhaengig davon:** globale `data/facebook-cookies.txt` entfernen, TikTok nur Ersteller-Kommentare, BYOK-Key im Web speichern (Plan U1–U3)
+
 ### Offene Rechtspunkte (Stand 2026-11-21, nach Wichtigkeit, innerhalb der Stufe schnellste zuerst)
 
 Quelle: [Anwalts-Liste](/home/patrick/Projekte/rezepti/docs/legal/2026-11-21-offene-rechtspunkte-fuer-anwalt.md) (22 Punkte; Nummern in Klammern). Die Eintraege unter „Betreiber-Schritte aus der Rechtsrecherche“ weiter unten bleiben die Detailbeschreibung; diese Liste ordnet nur die Reihenfolge. Keine Rechtsberatung. Aufwand: Betreiber = nur du, Claude = Text/Code, Anwalt = Entscheidung/Pruefung.
