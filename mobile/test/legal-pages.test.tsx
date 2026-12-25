@@ -79,8 +79,8 @@ describe('legal pages', () => {
   });
 
   it('links to all legal pages from the footer', async () => {
-    const { LegalLinks } = await import('@/components/LegalPage');
-    render(React.createElement(LegalLinks));
+    const { LegalFooter } = await import('@/components/LegalFooter');
+    render(React.createElement(LegalFooter));
 
     fireEvent.press(screen.getByText('Impressum'));
     fireEvent.press(screen.getByText('Datenschutz'));
@@ -89,6 +89,22 @@ describe('legal pages', () => {
     expect(state.router.push).toHaveBeenCalledWith('/impressum');
     expect(state.router.push).toHaveBeenCalledWith('/datenschutz');
     expect(state.router.push).toHaveBeenCalledWith('/nutzungsbedingungen');
+  });
+
+  it('adds the footer to every stack screen except the tab group, which has its own', async () => {
+    const { stackScreenLayout, tabScreenLayout } = await import('@/components/LegalFooter');
+    const children = React.createElement('Screen');
+
+    const stackScreen = render(stackScreenLayout({ route: { name: 'datenschutz' }, children }));
+    expect(screen.getByText('Impressum')).toBeTruthy();
+    stackScreen.unmount();
+
+    const tabGroup = render(stackScreenLayout({ route: { name: '(tabs)' }, children }));
+    expect(tabGroup.queryByText('Impressum')).toBeNull();
+    tabGroup.unmount();
+
+    render(tabScreenLayout({ children }));
+    expect(screen.getByText('Impressum')).toBeTruthy();
   });
 
   it('renders the terms of service with the key sections', async () => {

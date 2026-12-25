@@ -37,7 +37,10 @@ const dbMocks = vi.hoisted(() => ({
       appliesTo: ['keys_validate', 'extract_react', 'extract_photo', 'extract_text'],
     },
   })),
+  isCookidooEnabledForUser: vi.fn(async () => true),
   getCookidooStatus: vi.fn(async () => ({
+    enabled: true,
+    hasStoredCredentials: false,
     scope: 'none',
     connected: false,
     sharedByCurrentHousehold: false,
@@ -626,5 +629,42 @@ describe('/api/v1/proxy/image — user-scoped + SSRF-guarded', () => {
     expect(res.headers.get('content-type')).toBe('image/png')
     expect(res.headers.get('cache-control')).toBe('private, max-age=3600')
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(png)
+  })
+})
+
+describe('Cookidoo is off unless an admin enabled the account', () => {
+  const withAuth = (method: string, path: string, body?: unknown) => {
+    const request = makeJsonRequest(method, path, body)
+    request.headers.set('Authorization', 'Bearer valid-token')
+    return platformsRouter.request(request)
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    dbMocks.isCookidooEnabledForUser.mockResolvedValue(false)
+    configureAuthForTests({
+      verifyAccessToken: async () => ({ id: '00000000-0000-0000-0000-000000000001', email: 'user@example.com' }),
+      loadAuthorization: async () => ({ appRole: 'user', memberships: [], activeHouseholdId: null }),
+    })
+  })
+
+  afterEach(() => {
+    dbMocks.isCookidooEnabledForUser.mockResolvedValue(true)
+    resetAuthAdaptersForTests()
+  })
+
+  it('refuses to store or share credentials', async () => {
+    const save = await withAuth('POST', '/api/v1/cookidoo/credentials', { email: 'a@example.com', password: 'pw' })
+    const share = await withAuth('POST', '/api/v1/cookidoo/credentials/share')
+
+    expect([save.status, share.status]).toEqual([403, 403])
+    expect(dbMocks.saveUserCookidooCredentials).not.toHaveBeenCalled()
+    expect(dbMocks.shareCookidooCredentialsToHousehold).not.toHaveBeenCalled()
+  })
+
+  it('still lets the user delete previously stored credentials', async () => {
+    const res = await withAuth('DELETE', '/api/v1/cookidoo/credentials')
+    expect(res.status).toBe(200)
+    expect(dbMocks.deleteUserCookidooCredentials).toHaveBeenCalled()
   })
 })

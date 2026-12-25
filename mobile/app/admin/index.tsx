@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Shield, ChevronRight, Bug, KeyRound } from '@/components/icons';
+import { Shield, ChevronRight, Bug, ChefHat, KeyRound } from '@/components/icons';
 import { fetchAuthMe, type AuthMeResponse } from '@/utils/admin';
 import { ApiRequestError } from '@/utils/api';
 
@@ -76,6 +76,22 @@ export default function AdminHubScreen() {
                   <Text className="text-base font-semibold text-warm-800 dark:text-warm-100">BYOK Validation Policy</Text>
                   <Text className="text-sm text-warm-500 dark:text-warm-400 mt-1">
                     Globaler Regler für `keys/validate` und alle BYOK-Extraction-Einstiege.
+                  </Text>
+                </View>
+                <ChevronRight size={18} color="#9E8878" />
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => router.push('/admin/cookidoo-access')}
+              className="bg-white dark:bg-espresso-800 rounded-2xl border border-warm-200 dark:border-warm-700 p-5 mb-4"
+            >
+              <View className="flex-row items-center">
+                <ChefHat size={18} color="#8B7355" />
+                <View className="flex-1 ml-3">
+                  <Text className="text-base font-semibold text-warm-800 dark:text-warm-100">Cookidoo-Freischaltung</Text>
+                  <Text className="text-sm text-warm-500 dark:text-warm-400 mt-1">
+                    Einzelne Konten für die Cookidoo-Verbindung freischalten.
                   </Text>
                 </View>
                 <ChevronRight size={18} color="#9E8878" />

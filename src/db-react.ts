@@ -15,6 +15,7 @@ import {
   householdMemberships,
   userDefaultHouseholds,
   cookidooCredentials,
+  cookidooAccessGrants,
   bugReports,
   bugReportSubmissionRateLimits,
   pushSubscriptions,
@@ -1682,6 +1683,10 @@ export interface CookidooResolvedCredential extends CookidooScopeRef {
 }
 
 export interface CookidooStatus {
+  /** False unless an admin enabled the connector for this account. */
+  enabled: boolean;
+  /** Private credentials exist, even if the connector is not enabled (so they can be deleted). */
+  hasStoredCredentials: boolean;
   scope: CookidooScopeType | "none";
   connected: boolean;
   sharedByCurrentHousehold: boolean;
@@ -2006,7 +2011,72 @@ export async function deleteHouseholdCookidooShare(auth: CookidooAuthContext): P
   return rows.length > 0;
 }
 
+export interface CookidooAccessGrant {
+  userId: string;
+  email: string | null;
+  createdAt: string;
+}
+
+// Fails closed: until the migration has been applied, nobody has access.
+function isMissingAccessGrantsTable(error: unknown): boolean {
+  const candidates = [error, (error as { cause?: unknown } | null)?.cause];
+  return candidates.some((e) => (e as { code?: unknown } | null | undefined)?.code === "42P01");
+}
+
+export async function isCookidooEnabledForUser(userId: string): Promise<boolean> {
+  try {
+    const [row] = await getDb()
+      .select({ userId: cookidooAccessGrants.userId })
+      .from(cookidooAccessGrants)
+      .where(eq(cookidooAccessGrants.userId, userId))
+      .limit(1);
+    return !!row;
+  } catch (error) {
+    if (isMissingAccessGrantsTable(error)) return false;
+    throw error;
+  }
+}
+
+export async function listCookidooAccessGrants(): Promise<CookidooAccessGrant[]> {
+  const rows = await getDb()
+    .select({
+      userId: cookidooAccessGrants.userId,
+      email: userProfiles.email,
+      createdAt: cookidooAccessGrants.createdAt,
+    })
+    .from(cookidooAccessGrants)
+    .leftJoin(userProfiles, eq(userProfiles.userId, cookidooAccessGrants.userId))
+    .orderBy(cookidooAccessGrants.createdAt);
+  return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
+}
+
+/** Returns false when no account with this email exists. */
+export async function grantCookidooAccessByEmail(email: string): Promise<boolean> {
+  const db = getDb();
+  const profiles = await db
+    .select({ userId: userProfiles.userId })
+    .from(userProfiles)
+    .where(eq(sql`lower(${userProfiles.email})`, email.trim().toLowerCase()))
+    .limit(1);
+  if (profiles.length === 0) return false;
+  await db.insert(cookidooAccessGrants).values({ userId: profiles[0].userId }).onConflictDoNothing();
+  return true;
+}
+
+/** Revokes access and deletes every Cookidoo login the account stored or shared. */
+export async function revokeCookidooAccess(userId: string): Promise<void> {
+  await getDb().transaction(async (tx) => {
+    await tx.delete(cookidooAccessGrants).where(eq(cookidooAccessGrants.userId, userId));
+    await tx
+      .delete(cookidooCredentials)
+      .where(or(eq(cookidooCredentials.userId, userId), eq(cookidooCredentials.createdBy, userId)));
+  });
+}
+
 export async function resolveCookidooCredentials(auth: CookidooAuthContext): Promise<CookidooResolvedCredential | null> {
+  // Also covers household members: a shared login only works for enabled accounts.
+  if (!(await isCookidooEnabledForUser(auth.userId))) return null;
+
   const db = getDb();
 
   const [userRow] = await db
@@ -2073,8 +2143,14 @@ export async function resolveCookidooCredentials(auth: CookidooAuthContext): Pro
 }
 
 export async function getCookidooStatus(auth: CookidooAuthContext): Promise<CookidooStatus> {
-  const resolved = await resolveCookidooCredentials(auth);
+  const enabled = await isCookidooEnabledForUser(auth.userId);
+  const resolved = enabled ? await resolveCookidooCredentials(auth) : null;
   const db = getDb();
+  const [storedRow] = await db
+    .select({ id: cookidooCredentials.id })
+    .from(cookidooCredentials)
+    .where(and(eq(cookidooCredentials.scopeType, "user"), eq(cookidooCredentials.userId, auth.userId)))
+    .limit(1);
   const canManageHouseholdShare = !!auth.activeHouseholdId && isHouseholdOwner(auth.memberships, auth.activeHouseholdId);
   const [sharedRow] = auth.activeHouseholdId
     ? await db
@@ -2085,6 +2161,8 @@ export async function getCookidooStatus(auth: CookidooAuthContext): Promise<Cook
     : [];
 
   return {
+    enabled,
+    hasStoredCredentials: !!storedRow,
     scope: resolved?.scopeType ?? "none",
     connected: resolved !== null,
     sharedByCurrentHousehold: !!sharedRow,

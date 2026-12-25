@@ -29,6 +29,7 @@ vi.mock("expo-secure-store", () => ({
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: {
     getItem: vi.fn(async () => "4"),
+    setItem: vi.fn(async () => undefined),
   },
 }));
 
@@ -129,5 +130,25 @@ describe("extract bug reporting integration", () => {
         }),
       }),
     }));
+  });
+});
+
+describe("photo privacy notice", () => {
+  it("asks for confirmation before opening the gallery, then only once", async () => {
+    const picker = await import("expo-image-picker");
+    vi.mocked(picker.launchImageLibraryAsync).mockClear();
+    const { default: ExtractScreen } = await import("@/app/(tabs)/extract");
+    render(React.createElement(ExtractScreen));
+
+    await press(screen.getByText("Foto"));
+    await press(screen.getByText("Galerie"));
+    expect(picker.launchImageLibraryAsync).not.toHaveBeenCalled();
+
+    await press(screen.getByText("Verstanden"));
+    await waitFor(() => expect(picker.launchImageLibraryAsync).toHaveBeenCalledTimes(1));
+
+    await press(screen.getByText("Galerie"));
+    await waitFor(() => expect(picker.launchImageLibraryAsync).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("Verstanden")).toBeNull();
   });
 });

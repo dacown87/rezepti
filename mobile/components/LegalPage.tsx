@@ -79,20 +79,3 @@ export function LegalList({ items }: { items: string[] }) {
     </View>
   );
 }
-
-// Footer links to the legal pages, shown on the login screen and in Settings.
-export function LegalLinks() {
-  return (
-    <View className="mt-6 mb-2 flex-row flex-wrap justify-center gap-x-6 gap-y-2">
-      <Pressable onPress={() => router.push('/impressum')} accessibilityRole="link">
-        <Text className="text-xs text-warm-500 underline dark:text-warm-400">Impressum</Text>
-      </Pressable>
-      <Pressable onPress={() => router.push('/datenschutz')} accessibilityRole="link">
-        <Text className="text-xs text-warm-500 underline dark:text-warm-400">Datenschutz</Text>
-      </Pressable>
-      <Pressable onPress={() => router.push('/nutzungsbedingungen')} accessibilityRole="link">
-        <Text className="text-xs text-warm-500 underline dark:text-warm-400">Nutzungsbedingungen</Text>
-      </Pressable>
-    </View>
-  );
-}

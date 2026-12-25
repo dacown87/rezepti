@@ -5,6 +5,9 @@ const dbMocks = vi.hoisted(() => ({
   getByokValidationPolicy: vi.fn(),
   upsertByokValidationPolicy: vi.fn(),
   loadUserAuthorization: vi.fn(),
+  listCookidooAccessGrants: vi.fn(async () => [] as unknown[]),
+  grantCookidooAccessByEmail: vi.fn(),
+  revokeCookidooAccess: vi.fn(async () => undefined),
 }))
 
 vi.mock('../../src/db-react.js', () => dbMocks)
@@ -160,5 +163,64 @@ describe('admin + auth me routes', () => {
       windowMinutes: 90,
       maxRequests: 12,
     })
+  })
+})
+
+describe('admin cookidoo access', () => {
+  const path = '/api/v1/admin/cookidoo-access'
+  const friendId = '00000000-0000-0000-0000-000000000009'
+
+  function signIn(appRole: 'admin' | 'user') {
+    configureAuthForTests({
+      verifyAccessToken: async () => ({ id: '00000000-0000-0000-0000-000000000001', email: 'a@example.com' }),
+      loadAuthorization: async () => ({ appRole, memberships: [], activeHouseholdId: null }),
+    })
+  }
+
+  const grant = (email: string) =>
+    adminRouter.request(path, withAuth(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    }))
+
+  beforeEach(() => vi.clearAllMocks())
+  afterEach(() => resetAuthAdaptersForTests())
+
+  it('rejects non-admins on every method', async () => {
+    signIn('user')
+    const list = await adminRouter.request(path, withAuth(path))
+    const add = await grant('friend@example.com')
+    const remove = await adminRouter.request(`${path}/${friendId}`, withAuth(`${path}/${friendId}`, { method: 'DELETE' }))
+
+    expect([list.status, add.status, remove.status]).toEqual([403, 403, 403])
+    expect(dbMocks.grantCookidooAccessByEmail).not.toHaveBeenCalled()
+    expect(dbMocks.revokeCookidooAccess).not.toHaveBeenCalled()
+  })
+
+  it('grants by email and returns the updated list', async () => {
+    signIn('admin')
+    dbMocks.grantCookidooAccessByEmail.mockResolvedValueOnce(true)
+    dbMocks.listCookidooAccessGrants.mockResolvedValueOnce([{ userId: friendId }])
+    const res = await grant(' friend@example.com ')
+
+    expect(res.status).toBe(200)
+    expect(dbMocks.grantCookidooAccessByEmail).toHaveBeenCalledWith('friend@example.com')
+    await expect(res.json()).resolves.toEqual({ grants: [{ userId: friendId }] })
+  })
+
+  it('returns 404 for an unknown email', async () => {
+    signIn('admin')
+    dbMocks.grantCookidooAccessByEmail.mockResolvedValueOnce(false)
+    expect((await grant('nobody@example.com')).status).toBe(404)
+  })
+
+  it('revokes access and rejects malformed ids', async () => {
+    signIn('admin')
+    const ok = await adminRouter.request(`${path}/${friendId}`, withAuth(`${path}/${friendId}`, { method: 'DELETE' }))
+    const bad = await adminRouter.request(`${path}/nope`, withAuth(`${path}/nope`, { method: 'DELETE' }))
+
+    expect([ok.status, bad.status]).toEqual([200, 400])
+    expect(dbMocks.revokeCookidooAccess).toHaveBeenCalledTimes(1)
   })
 })

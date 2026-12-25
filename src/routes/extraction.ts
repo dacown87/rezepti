@@ -6,7 +6,7 @@ import { processURL, toUserFriendlyError, buildQualityWarnings } from "../pipeli
 import { extractRecipeFromImage, extractRecipeFromText } from "../processors/llm.js";
 import { checkFacebookRateLimit } from "../middleware/facebook-rate-limit.js";
 import { classifyURL } from "../classifier.js";
-import { consumeImportQuota, saveRecipeToReactDb } from "../db-react.js";
+import { consumeImportQuota, isCookidooEnabledForUser, saveRecipeToReactDb } from "../db-react.js";
 import type { PipelineEvent } from "../types.js";
 import { searchRecipeImages } from "../utils/image-search.js";
 import { normalizeForVision, toStoredRecipeImage, UnsupportedImageError } from "../utils/image-processing.js";
@@ -146,6 +146,13 @@ app.post("/api/v1/extract/react", requireUserAuth(), async (c) => {
           retryAfterSeconds: Math.ceil(retryAfterMs / 1000)
         }, 429);
       }
+    }
+
+    // Cookidoo is off by default; admins enable it per account.
+    if (classified.type === "cookidoo" && !(await isCookidooEnabledForUser(auth.userId))) {
+      return c.json({
+        error: "Der Cookidoo-Import ist für dein Konto nicht freigeschaltet. Nutze stattdessen den Foto-Import.",
+      }, 403);
     }
 
     if (jobManager.isUrlProcessing(url)) {
