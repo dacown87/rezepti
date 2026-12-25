@@ -1,6 +1,13 @@
 {
-  "version": "1.0.249",
+  "version": "1.0.250",
   "entries": [
+    {
+      "version": "1.0.250",
+      "date": "2026-12-25",
+      "changes": [
+        "gate Cookidoo per account, add fixed legal footer and photo notice"
+      ]
+    },
     {
       "version": "1.0.249",
       "date": "2026-11-21",
@@ -147,15 +154,10 @@
       "version": "1.0.221",
       "date": "2026-09-27",
       "changes": []
-    },
-    {
-      "version": "1.0.220",
-      "date": "2026-09-27",
-      "changes": []
     }
   ],
   "lastUpdated": {
-    "date": "2026-11-21",
-    "time": "19:12"
+    "date": "2026-12-25",
+    "time": "18:21"
   }
 }

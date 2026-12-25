@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.250] – 2026-12-25
+
+- gate Cookidoo per account, add fixed legal footer and photo notice
+
 ## [1.0.249] – 2026-11-21
 
 
