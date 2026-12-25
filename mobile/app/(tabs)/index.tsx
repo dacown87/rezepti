@@ -1,8 +1,9 @@
 import { startTransition, useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
 import {
   View, Text, FlatList, TextInput, Pressable,
-  ActivityIndicator, RefreshControl, Image, Modal, ScrollView, Share,
+  ActivityIndicator, RefreshControl, Image, ScrollView, Share,
 } from 'react-native';
+import { FullScreenModal } from '@/components/FullScreenModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useFocusEffect } from 'expo-router';
@@ -583,7 +584,7 @@ export default function RecipeListScreen() {
         />
       )}
       {/* ── Zutaten-Suche Modal ── */}
-      <Modal visible={showIngredientSearch} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowIngredientSearch(false)}>
+      <FullScreenModal visible={showIngredientSearch} presentationStyle="pageSheet" onClose={() => setShowIngredientSearch(false)}>
         <SafeAreaView className="flex-1 bg-white dark:bg-espresso-800">
           <View className="flex-row items-center px-4 py-3 border-b border-warm-200 dark:border-warm-700">
             <View className="flex-1">
@@ -644,10 +645,10 @@ export default function RecipeListScreen() {
             removeClippedSubviews
           />
         </SafeAreaView>
-      </Modal>
+      </FullScreenModal>
 
       {/* ── Rezeptkarten-Modal ── */}
-      <Modal visible={showCardModal} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowCardModal(false)}>
+      <FullScreenModal visible={showCardModal} presentationStyle="pageSheet" onClose={() => setShowCardModal(false)}>
         <SafeAreaView className="flex-1 bg-white dark:bg-espresso-800">
           {/* Header */}
           <View className="flex-row items-center px-4 py-3 border-b border-warm-200 dark:border-warm-700">
@@ -724,7 +725,7 @@ export default function RecipeListScreen() {
             </Pressable>
           </View>
         </SafeAreaView>
-      </Modal>
+      </FullScreenModal>
     </SafeAreaView>
   );
 }

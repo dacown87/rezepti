@@ -30,6 +30,8 @@ vi.mock('react-native', () => {
     Text: wrap('Text'),
     Pressable: wrap('Pressable'),
     ScrollView: wrap('ScrollView'),
+    Modal: ({ visible = true, children, ...props }: Record<string, unknown>) =>
+      visible ? React.createElement('Modal', props, children as React.ReactNode) : null,
     Linking: state.linking,
   };
 });
@@ -105,6 +107,18 @@ describe('legal pages', () => {
 
     render(tabScreenLayout({ children }));
     expect(screen.getByText('Impressum')).toBeTruthy();
+  });
+
+  it('gives full-screen modals their own footer and closes them before navigating', async () => {
+    const { FullScreenModal } = await import('@/components/FullScreenModal');
+    const onClose = vi.fn();
+    render(React.createElement(FullScreenModal, { onClose, children: null }));
+
+    fireEvent.press(screen.getByText('Impressum'));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(state.router.push).toHaveBeenCalledWith('/impressum');
+    expect(onClose.mock.invocationCallOrder[0]).toBeLessThan(state.router.push.mock.invocationCallOrder[0]);
   });
 
   it('renders the terms of service with the key sections', async () => {

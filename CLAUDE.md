@@ -235,7 +235,7 @@ Key modules: `mobile/utils/scaling.ts` (`parseServingsNumber`, `scaleIngredient`
 
 **Cookidoo is off by default (operator decision 2026-12-25):** only accounts in `cookidoo_access_grants` (managed at `/admin/cookidoo-access`) can store, share or use Cookidoo logins, or import Cookidoo URLs; everyone else gets `403` and is pointed to the photo import. The gate sits in `resolveCookidooCredentials` plus the routes and fails closed. `DELETE /cookidoo/credentials` stays open so stored logins can always be removed.
 
-**Legal footer:** every page must show Impressum/Datenschutz/Nutzungsbedingungen. `mobile/components/LegalFooter.tsx` is wired as `screenLayout` of the root `Stack` and the `Tabs`, so new routes get it automatically; do not add the links per screen.
+**Legal footer:** every page must show Impressum/Datenschutz/Nutzungsbedingungen. `mobile/components/LegalFooter.tsx` is wired as `screenLayout` of the root `Stack` and the `Tabs`, so new routes get it automatically; do not add the links per screen. Modals that cover the whole page hide that footer, so they must use `mobile/components/FullScreenModal.tsx` (brings its own) instead of `Modal`; plain `Modal` is only for small dialogs.
 
 ## PWA (Progressive Web App)
 

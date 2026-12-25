@@ -11,6 +11,7 @@ import {
   Switch,
   Pressable,
 } from 'react-native';
+import { FullScreenModal } from '@/components/FullScreenModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
@@ -148,11 +149,11 @@ function maskedKey(key: string): string {
 // ── Roadmap Modal ─────────────────────────────────────────────────────────────
 
 const RoadmapModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
-  <Modal
+  <FullScreenModal
     visible
-    animationType="slide"
+   
     presentationStyle="pageSheet"
-    onRequestClose={onClose}
+    onClose={onClose}
   >
     <SafeAreaView className="flex-1 bg-white dark:bg-espresso-800">
       {/* Header */}
@@ -209,17 +210,17 @@ const RoadmapModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
         ))}
       </ScrollView>
     </SafeAreaView>
-  </Modal>
+  </FullScreenModal>
 );
 
 // ── Changelog Modal ───────────────────────────────────────────────────────────
 
 const ChangelogModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
-  <Modal
+  <FullScreenModal
     visible
-    animationType="slide"
+   
     presentationStyle="pageSheet"
-    onRequestClose={onClose}
+    onClose={onClose}
   >
     <SafeAreaView className="flex-1 bg-white dark:bg-espresso-800">
       {/* Header */}
@@ -258,7 +259,7 @@ const ChangelogModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
         ))}
       </ScrollView>
     </SafeAreaView>
-  </Modal>
+  </FullScreenModal>
 );
 
 // ── Main Screen ───────────────────────────────────────────────────────────────

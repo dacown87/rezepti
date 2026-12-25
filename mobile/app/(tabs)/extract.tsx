@@ -12,6 +12,7 @@ import {
   Modal,
   Platform,
 } from 'react-native';
+import { FullScreenModal } from '@/components/FullScreenModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -586,7 +587,7 @@ export default function ExtractScreen() {
   if (recipeIdForImage) {
     return (
       <SafeAreaView className="flex-1 bg-warm-50 dark:bg-espresso-900">
-        <Modal visible={showImagePickerModal} animationType="slide" onRequestClose={() => setShowImagePickerModal(false)}>
+        <FullScreenModal visible={showImagePickerModal} onClose={() => setShowImagePickerModal(false)}>
           <ImagePickerModal
             images={imageSuggestions}
             initialQuery={recipeNameForImage}
@@ -604,7 +605,7 @@ export default function ExtractScreen() {
             }}
             onSkip={() => setShowImagePickerModal(false)}
           />
-        </Modal>
+        </FullScreenModal>
         <ScrollView contentContainerStyle={{ flexGrow: 1 }} className="px-4">
           <View className="flex-1 items-center justify-center py-10" style={{ maxWidth: 520, alignSelf: 'center', width: '100%' }}>
             <CheckCircle size={40} color="#C84B31" />

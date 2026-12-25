@@ -3,6 +3,7 @@ import {
   View, Text, ScrollView, Pressable, ActivityIndicator,
   TextInput, Modal, Image,
 } from 'react-native';
+import { FullScreenModal } from '@/components/FullScreenModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
@@ -154,7 +155,7 @@ function CookModal({ steps, ingredients, onClose }: {
     setChecked(prev => { const s = new Set(prev); s.has(i) ? s.delete(i) : s.add(i); return s; });
 
   return (
-    <Modal animationType="slide" statusBarTranslucent>
+    <FullScreenModal statusBarTranslucent onClose={onClose}>
       <SafeAreaView className="flex-1 bg-espresso-900">
         {/* Header */}
         <View className="flex-row items-center justify-between px-4 py-3 border-b border-espresso-700">
@@ -236,7 +237,7 @@ function CookModal({ steps, ingredients, onClose }: {
           </View>
         </View>
       </SafeAreaView>
-    </Modal>
+    </FullScreenModal>
   );
 }
 
@@ -651,7 +652,7 @@ export default function RecipeDetailScreen() {
         onClose={() => setShowCollectionModal(false)}
       />
 
-      <Modal visible={showImagePicker} animationType="slide" onRequestClose={() => setShowImagePicker(false)}>
+      <FullScreenModal visible={showImagePicker} onClose={() => setShowImagePicker(false)}>
         <ImagePickerModal
           images={[]}
           initialQuery={recipe.name}
@@ -665,7 +666,7 @@ export default function RecipeDetailScreen() {
           }}
           onSkip={() => setShowImagePicker(false)}
         />
-      </Modal>
+      </FullScreenModal>
 
       <RecipeShareModal
         visible={showShareModal}
