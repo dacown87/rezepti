@@ -28,6 +28,7 @@ import { openBugReportModal } from '@/utils/bug-reporting';
 // ─── Constants ───────────────────────────────────────────────────────────────
 
 const GROQ_KEY_SECURE = 'groq_key';
+const PHOTO_NOTICE_KEY = 'photo_privacy_notice_ack';
 
 type Mode = 'url' | 'text' | 'photo';
 
@@ -132,6 +133,17 @@ export default function ExtractScreen() {
   const [url, setUrl] = useState('');
   const [textInput, setTextInput] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  // Picker that opens once the photo notice is confirmed (once per device).
+  const [pendingPicker, setPendingPicker] = useState<'camera' | 'gallery' | null>(null);
+  const [photoNoticeAcknowledged, setPhotoNoticeAcknowledged] = useState(false);
+
+  useEffect(() => {
+    AsyncStorage.getItem(PHOTO_NOTICE_KEY)
+      .then((value) => {
+        if (value === 'true') setPhotoNoticeAcknowledged(true);
+      })
+      .catch(() => {});
+  }, []);
   const [isLoading, setIsLoading] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
@@ -464,6 +476,26 @@ export default function ExtractScreen() {
     if (!result.canceled && result.assets[0]) {
       setPhotoUri(result.assets[0].uri);
     }
+  };
+
+  const openPicker = (source: 'camera' | 'gallery') =>
+    void (source === 'camera' ? pickFromCamera() : pickFromGallery());
+
+  const requestPhoto = (source: 'camera' | 'gallery') => {
+    if (photoNoticeAcknowledged) openPicker(source);
+    else setPendingPicker(source);
+  };
+
+  const confirmPhotoNotice = () => {
+    const source = pendingPicker;
+    setPendingPicker(null);
+    setPhotoNoticeAcknowledged(true);
+    void AsyncStorage.setItem(PHOTO_NOTICE_KEY, 'true').catch(() => {});
+    if (!source) return;
+    // iOS cannot present a picker while the modal is still closing. On web the
+    // picker has to open synchronously, within the click.
+    if (Platform.OS === 'ios') setTimeout(() => openPicker(source), 400);
+    else openPicker(source);
   };
 
   // ── Photo submit ───────────────────────────────────────────────────────────
@@ -844,10 +876,41 @@ export default function ExtractScreen() {
         {/* ── Photo mode ── */}
         {mode === 'photo' && (
           <View className="bg-white dark:bg-espresso-800 rounded-2xl border border-warm-200 dark:border-warm-700 shadow-sm p-4">
+            <Text className="text-xs text-warm-500 dark:text-warm-400 mb-3">
+              Bitte nur Rezepte: keine Personen oder persönlichen Informationen im Bild.
+            </Text>
+            <Modal
+              visible={pendingPicker !== null}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setPendingPicker(null)}
+            >
+              <View className="flex-1 items-center justify-center bg-black/50 px-6">
+                <View className="w-full max-w-md rounded-2xl bg-white dark:bg-espresso-800 p-5">
+                  <Text className="text-lg font-semibold text-warm-900 dark:text-warm-50 mb-2">Nur Rezepte fotografieren</Text>
+                  <Text className="text-sm leading-6 text-warm-700 dark:text-warm-200 mb-5">
+                    Lade nur Fotos von Rezepten hoch, auf denen keine Personen und keine persönlichen Informationen zu
+                    sehen sind. Das Foto wird zur Erkennung an unseren KI-Dienstleister Groq übermittelt, auch in die
+                    USA. Mehr dazu steht in der Datenschutzerklärung.
+                  </Text>
+                  <View className="flex-row gap-3">
+                    <Pressable
+                      onPress={() => setPendingPicker(null)}
+                      className="flex-1 py-3 rounded-xl border border-warm-200 dark:border-warm-700 items-center"
+                    >
+                      <Text className="text-warm-600 dark:text-warm-300 font-medium">Abbrechen</Text>
+                    </Pressable>
+                    <Pressable onPress={confirmPhotoNotice} className="flex-1 py-3 rounded-xl bg-primary-500 items-center">
+                      <Text className="text-white font-semibold">Verstanden</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </View>
+            </Modal>
             {!photoUri ? (
               <View className="gap-3">
                 <Pressable
-                  onPress={pickFromCamera}
+                  onPress={() => requestPhoto('camera')}
                   disabled={isLoading}
                   className="flex-row items-center gap-4 border-2 border-dashed border-warm-200 dark:border-warm-700 rounded-2xl p-6"
                 >
@@ -858,7 +921,7 @@ export default function ExtractScreen() {
                   </View>
                 </Pressable>
                 <Pressable
-                  onPress={pickFromGallery}
+                  onPress={() => requestPhoto('gallery')}
                   disabled={isLoading}
                   className="flex-row items-center gap-4 border-2 border-dashed border-warm-200 dark:border-warm-700 rounded-2xl p-6"
                 >

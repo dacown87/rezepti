@@ -16,7 +16,7 @@ import { router } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Eye, EyeOff, Key, Server, Info, Trash2, Save, ScrollText, Map, HelpCircle, X, ExternalLink, Sun, Moon, User, Shield } from '@/components/icons';
-import { LegalLinks } from '@/components/LegalPage';
+import { confirmDestructive } from '@/utils/confirm';
 import { useTheme } from '@/utils/use-theme';
 import { getAuthSession, getSupabaseClient } from '@/utils/auth';
 import { fetchAuthMe } from '@/utils/admin';
@@ -50,7 +50,7 @@ const ROADMAP = [
       { label: 'TikTok', percent: 70 },
       { label: 'Instagram', percent: 70 },
       { label: 'Chefkoch', percent: 40 },
-      { label: 'Cookidoo', percent: 100 },
+      { label: 'Cookidoo (nach Freischaltung)', percent: 100 },
       { label: 'Pinterest', percent: 0 },
       { label: 'Facebook', percent: 60 },
       { label: 'Foto-Import', percent: 100 },
@@ -288,6 +288,8 @@ export default function SettingsScreen() {
   const [cookidooEmail, setCookidooEmail] = useState('');
   const [cookidooPassword, setCookidooPassword] = useState('');
   const [showCookidooPassword, setShowCookidooPassword] = useState(false);
+  const [cookidooEnabled, setCookidooEnabled] = useState(false);
+  const [cookidooHasStoredCredentials, setCookidooHasStoredCredentials] = useState(false);
   const [cookidooConnected, setCookidooConnected] = useState(false);
   const [cookidooScope, setCookidooScope] = useState<CookidooStatusResponse['scope']>('none');
   const [cookidooSharedByCurrentHousehold, setCookidooSharedByCurrentHousehold] = useState(false);
@@ -413,12 +415,16 @@ export default function SettingsScreen() {
     setLoadingCookidooStatus(true);
     try {
       const data = await fetchCookidooStatus();
+      setCookidooEnabled(data.enabled ?? false);
+      setCookidooHasStoredCredentials(data.hasStoredCredentials ?? false);
       setCookidooConnected(data.connected ?? false);
       setCookidooScope(data.scope ?? 'none');
       setCookidooSharedByCurrentHousehold(data.sharedByCurrentHousehold ?? false);
       setCookidooCanManageHouseholdShare(data.canManageHouseholdShare ?? false);
     } catch {
       // Server not reachable — treat as disconnected
+      setCookidooEnabled(false);
+      setCookidooHasStoredCredentials(false);
       setCookidooConnected(false);
       setCookidooScope('none');
       setCookidooSharedByCurrentHousehold(false);
@@ -563,26 +569,20 @@ export default function SettingsScreen() {
   };
 
   const handleDisconnectCookidoo = () => {
-    Alert.alert(
+    confirmDestructive(
       'Private Verbindung trennen',
       'Möchtest du deine privaten Cookidoo-Zugangsdaten wirklich entfernen?',
-      [
-        { text: 'Abbrechen', style: 'cancel' },
-        {
-          text: 'Trennen',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deletePrivateCookidooCredentials();
-              setCookidooEmail('');
-              setCookidooPassword('');
-              await loadCookidooStatus();
-            } catch {
-              Alert.alert('Fehler', 'Trennung fehlgeschlagen.');
-            }
-          },
-        },
-      ]
+      'Trennen',
+      async () => {
+        try {
+          await deletePrivateCookidooCredentials();
+          setCookidooEmail('');
+          setCookidooPassword('');
+          await loadCookidooStatus();
+        } catch {
+          Alert.alert('Fehler', 'Trennung fehlgeschlagen.');
+        }
+      },
     );
   };
 
@@ -600,24 +600,18 @@ export default function SettingsScreen() {
   };
 
   const handleRemoveCookidooShare = () => {
-    Alert.alert(
+    confirmDestructive(
       'Haushaltsfreigabe entfernen',
       'Möchtest du die Cookidoo-Freigabe für den Haushalt wirklich entfernen?',
-      [
-        { text: 'Abbrechen', style: 'cancel' },
-        {
-          text: 'Entfernen',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteCookidooHouseholdShare();
-              await loadCookidooStatus();
-            } catch (e: any) {
-              Alert.alert('Fehler', e.message || 'Haushaltsfreigabe konnte nicht entfernt werden.');
-            }
-          },
-        },
-      ],
+      'Entfernen',
+      async () => {
+        try {
+          await deleteCookidooHouseholdShare();
+          await loadCookidooStatus();
+        } catch (e: any) {
+          Alert.alert('Fehler', e.message || 'Haushaltsfreigabe konnte nicht entfernt werden.');
+        }
+      },
     );
   };
 
@@ -964,6 +958,23 @@ export default function SettingsScreen() {
         </View>
 
         {/* ── Cookidoo ── */}
+        {!cookidooEnabled && cookidooHasStoredCredentials && (
+          <View className="bg-white dark:bg-espresso-800 rounded-2xl shadow-sm border border-warm-200 dark:border-warm-700 p-5 mb-4">
+            <Text className="text-base font-semibold text-warm-800 dark:text-warm-100 mb-1">Cookidoo</Text>
+            <Text className="text-sm text-warm-600 dark:text-warm-300 mb-4">
+              Die Cookidoo-Verbindung ist für dein Konto nicht freigeschaltet. Deine früher gespeicherten Zugangsdaten
+              werden nicht verwendet, du kannst sie hier löschen.
+            </Text>
+            <TouchableOpacity
+              onPress={handleDisconnectCookidoo}
+              className="flex-row items-center justify-center rounded-xl py-3 bg-red-50 border border-red-200"
+            >
+              <Trash2 size={16} color="#DC2626" />
+              <Text className="text-red-600 font-semibold text-sm ml-2">Zugangsdaten löschen</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        {cookidooEnabled && (
         <View className="bg-white dark:bg-espresso-800 rounded-2xl shadow-sm border border-warm-200 dark:border-warm-700 p-5 mb-4">
           <View className="flex-row items-center mb-1">
             <Text className="text-lg mr-1">🍳</Text>
@@ -1115,6 +1126,7 @@ export default function SettingsScreen() {
             Private Zugangsdaten haben Vorrang. Ohne private Verbindung wird eine vorhandene Haushaltsfreigabe genutzt.
           </Text>
         </View>
+        )}
 
         {/* ── Facebook ── */}
         <View className="bg-white dark:bg-espresso-800 rounded-2xl shadow-sm border border-warm-200 dark:border-warm-700 p-5 mb-4">
@@ -1321,7 +1333,6 @@ export default function SettingsScreen() {
             )}
           </View>
         </View>
-        <LegalLinks />
       </ScrollView>
     </SafeAreaView>
   );

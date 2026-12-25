@@ -355,3 +355,9 @@ export const importQuotaGlobal = pgTable("import_quota_global", {
 });
 export type ImportQuotaGlobalRow = typeof importQuotaGlobal.$inferSelect;
 export type NewImportQuotaGlobalRow = typeof importQuotaGlobal.$inferInsert;
+
+// Accounts an admin enabled for the Cookidoo connector (backend-only, RLS without policies).
+export const cookidooAccessGrants = pgTable("cookidoo_access_grants", {
+  userId: uuid("user_id").primaryKey(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -47,3 +47,32 @@ export async function saveByokValidationPolicy(input: {
 
   return response.json();
 }
+
+export interface CookidooAccessGrant {
+  userId: string;
+  email: string | null;
+  createdAt: string;
+}
+
+async function readGrants(response: Response): Promise<CookidooAccessGrant[]> {
+  if (!response.ok) {
+    throw await readApiError(response, `Cookidoo-Freischaltungen nicht verfügbar (${response.status})`);
+  }
+  return (await response.json()).grants;
+}
+
+export async function fetchCookidooAccess(): Promise<CookidooAccessGrant[]> {
+  return readGrants(await apiFetch('/api/v1/admin/cookidoo-access'));
+}
+
+export async function grantCookidooAccess(email: string): Promise<CookidooAccessGrant[]> {
+  return readGrants(await apiFetch('/api/v1/admin/cookidoo-access', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  }));
+}
+
+export async function revokeCookidooAccess(userId: string): Promise<CookidooAccessGrant[]> {
+  return readGrants(await apiFetch(`/api/v1/admin/cookidoo-access/${userId}`, { method: 'DELETE' }));
+}

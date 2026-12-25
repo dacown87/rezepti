@@ -159,6 +159,8 @@ The server (`src/index.ts`) serves the Expo web export from `public/` (with SPA 
 | `/api/v1/bug-reports/me` | GET | The caller's own reports, `requireUserAuth` |
 | `/api/v1/admin/bug-reports` | GET | All reports, admin only — otherwise `403 admin_required` |
 | `/api/v1/admin/bug-reports/:id` | GET/PATCH/DELETE | Report detail / change status / delete, admin only |
+| `/api/v1/admin/cookidoo-access` | GET/POST | List / grant (by email) Cookidoo access, admin only |
+| `/api/v1/admin/cookidoo-access/:userId` | DELETE | Revoke Cookidoo access and delete the Cookidoo logins that account stored or shared, admin only |
 | `/api/v1/admin/byok-validation-policy` | GET/PUT | Shared BYOK rate-limit policy, admin only |
 
 BYOK extraction requests accept `x-groq-key` or an `apiKey` JSON body field where the route has a JSON body. The key is validated and passed explicitly into URL, text, photo, Whisper, Vision, nutrition, and TikTok OCR paths. No server-side key storage (the api_keys store was removed). If no user BYOK key is supplied, Groq calls continue to fall back to the server-side `GROQ_API_KEY`.
@@ -190,6 +192,7 @@ BYOK extraction requests accept `x-groq-key` or an `apiKey` JSON body field wher
 | `push_subscriptions` | Server + RLS | user-scoped | `requireUserAuth` | owner | owner | low | — |
 | `bug_reports` submit/list-own | Server + RLS | user-scoped | `requireUserAuth` | own reports | own reports | low | rate-limited, 5 per 60 min |
 | `admin/bug-reports` | Server | admin-only | `requireUserAuth` + admin gate | all reports | status/notes/delete | medium | non-admin gets `403 admin_required`; reports are whitelist-anonymised on account deletion (`private.anonymise_bug_report_metadata`) and auto-deleted after `BUG_REPORT_RETENTION_MONTHS` (default 12) |
+| `admin/cookidoo-access` | Server + RLS | global, admin-only | `requireUserAuth` + admin gate | admin | admin | medium | table `cookidoo_access_grants`, no policies; revoking deletes the account's stored/shared logins |
 | `admin/byok-validation-policy` | Server | global, admin-only | `requireUserAuth` + admin gate | admin | admin | medium | policy applies to every user's `/keys/validate` |
 
 **Frontend:** Expo React Native (`mobile/`) — **the only frontend source**, for web *and* native. Expo Router (file-based), NativeWind 4 on Tailwind 3.4, TanStack Query with per-user persistence. The web build is `npm run build:mobile` → `public/`.
@@ -220,7 +223,7 @@ Routes (`mobile/app/`, Expo Router):
 | `nutzungsbedingungen.tsx` | Terms of service (legal) — reachable anonymously |
 | `collections.tsx`, `collection/[id].tsx` | Collection list and contents |
 | `share-invite/[token].tsx` | View and accept an invite |
-| `admin/index.tsx`, `admin/bug-reports.tsx`, `admin/byok-validation-policy.tsx` | Admin surfaces |
+| `admin/index.tsx`, `admin/bug-reports.tsx`, `admin/byok-validation-policy.tsx`, `admin/cookidoo-access.tsx` | Admin surfaces |
 | `+html.tsx` | Route-aware static app shell (LCP candidate before hydration) |
 | `_layout.tsx` | Root: fonts, theme, query persistence, auth observer, login-first guard, offline-queue flush, bug-report modal, PWA update |
 
@@ -229,6 +232,10 @@ Routes (`mobile/app/`, Expo Router):
 Key modules: `mobile/utils/scaling.ts` (`parseServingsNumber`, `scaleIngredient`), `mobile/utils/api.ts` (`apiFetch` with one forced token refresh + retry on 401), `mobile/utils/query-client.ts` (per-user query persistence, SW messages), `mobile/offline/` (IndexedDB mutation queue), `mobile/sw/` (service worker source).
 
 **There is no local SQL database on the client.** `mobile/db/schema.ts` is a pure type file mirroring the backend tables; `expo-sqlite` is a dependency but is never imported. Client persistence is exactly three layers: per-user TanStack Query persistence (list offline-read), the SW `rd-user-*` cache (detail offline-read), and the IndexedDB mutation queue (offline write).
+
+**Cookidoo is off by default (operator decision 2026-12-25):** only accounts in `cookidoo_access_grants` (managed at `/admin/cookidoo-access`) can store, share or use Cookidoo logins, or import Cookidoo URLs; everyone else gets `403` and is pointed to the photo import. The gate sits in `resolveCookidooCredentials` plus the routes and fails closed. `DELETE /cookidoo/credentials` stays open so stored logins can always be removed.
+
+**Legal footer:** every page must show Impressum/Datenschutz/Nutzungsbedingungen. `mobile/components/LegalFooter.tsx` is wired as `screenLayout` of the root `Stack` and the `Tabs`, so new routes get it automatically; do not add the links per screen.
 
 ## PWA (Progressive Web App)
 

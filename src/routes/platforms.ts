@@ -6,11 +6,14 @@ import {
   deleteHouseholdCookidooShare,
   deleteUserCookidooCredentials,
   getCookidooStatus,
+  isCookidooEnabledForUser,
   saveUserCookidooCredentials,
   shareCookidooCredentialsToHousehold,
 } from "../db-react.js";
 
 const app = new Hono();
+
+const COOKIDOO_DISABLED_MESSAGE = "Die Cookidoo-Verbindung ist für dein Konto nicht freigeschaltet.";
 
 // Cookidoo credentials management
 app.get("/api/v1/cookidoo/status", requireUserAuth(), async (c) => {
@@ -29,6 +32,9 @@ app.post("/api/v1/cookidoo/credentials", requireUserAuth(), async (c) => {
   try {
     removeLegacyCookidooFiles();
     const auth = getUserAuth(c);
+    if (!(await isCookidooEnabledForUser(auth.userId))) {
+      return c.json({ error: COOKIDOO_DISABLED_MESSAGE }, 403);
+    }
     const body = await c.req.json<{ email?: string; password?: string }>().catch(() => null);
     if (!body || typeof body !== "object") {
       return c.json({ error: "Invalid request body" }, 400);
@@ -73,6 +79,9 @@ app.post("/api/v1/cookidoo/credentials/share", requireUserAuth(), async (c) => {
   try {
     removeLegacyCookidooFiles();
     const auth = getUserAuth(c);
+    if (!(await isCookidooEnabledForUser(auth.userId))) {
+      return c.json({ error: COOKIDOO_DISABLED_MESSAGE }, 403);
+    }
     const shared = await shareCookidooCredentialsToHousehold(auth).catch((error) => {
       if (error instanceof Error && error.message.includes("Private Cookidoo credentials")) {
         return error;

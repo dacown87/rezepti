@@ -25,7 +25,7 @@ export const LEGAL_OPERATOR: LegalOperator = {
     'Der Hessische Beauftragte für Datenschutz und Informationsfreiheit (HBDI), Postfach 3163, 65021 Wiesbaden, datenschutz.hessen.de',
 };
 
-export const LEGAL_LAST_UPDATED = '25. Oktober 2026';
+export const LEGAL_LAST_UPDATED = '25. Dezember 2026';
 
 export function hasOpenPlaceholders(values: unknown[]): boolean {
   return values.some((value) => typeof value === 'string' && value.startsWith('['));

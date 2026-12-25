@@ -101,6 +101,7 @@ async function seedFullUser(sql: Sql, user: { id: string; email: string }, other
 
   await sql`insert into public.cookidoo_credentials (scope_type, user_id, email, password, created_by) values ('user', ${user.id}, 'x@example.test', 'v1:enc', ${user.id})`;
   await sql`insert into public.cookidoo_credentials (scope_type, household_id, email, password, created_by) values ('household', ${householdId}, 'x@example.test', 'v1:enc', ${user.id})`;
+  await sql`insert into public.cookidoo_access_grants (user_id) values (${user.id})`;
   await sql`insert into public.push_subscriptions (user_id, endpoint, keys) values (${user.id}, ${"https://push.example.test/" + tag}, '{}')`;
   await sql`insert into public.byok_validation_rate_limits (user_id, key_hash, window_start) values (${user.id}, 'h', now())`;
   await sql`insert into public.bug_report_submission_rate_limits (user_id, window_start) values (${user.id}, now())`;
@@ -152,6 +153,7 @@ const COVERED_USER_COLUMNS = new Set([
   "bug_reports.user_id",
   "byok_validation_policies.updated_by_user_id",
   "byok_validation_rate_limits.user_id",
+  "cookidoo_access_grants.user_id",
   "cookidoo_credentials.created_by",
   "cookidoo_credentials.user_id",
   "household_memberships.user_id",

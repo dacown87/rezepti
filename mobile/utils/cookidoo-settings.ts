@@ -1,6 +1,8 @@
 import { apiFetch } from '@/utils/api';
 
 export type CookidooStatusResponse = {
+  enabled: boolean;
+  hasStoredCredentials: boolean;
   scope: 'user' | 'household' | 'none';
   connected: boolean;
   sharedByCurrentHousehold: boolean;

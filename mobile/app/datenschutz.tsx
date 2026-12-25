@@ -39,7 +39,9 @@ export default function DatenschutzScreen() {
         Rechtsgrundlage ist die Vertragserfüllung (Art. 6 Abs. 1 lit. b DSGVO).
       </LegalText>
       <LegalText>
-        Dienstleister: Supabase Pte. Ltd. (Singapur) für Datenbank und Anmeldung, Server in der EU (Irland). Die
+        Dienstleister: Supabase Pte. Ltd. (Singapur) für Datenbank und Anmeldung. Die Datenbank und
+        die Sicherungen von Supabase liegen in der EU (Irland). Protokoll- und Supportdaten können Supabase und dessen
+        Unterauftragnehmer auch außerhalb der EU verarbeiten, insbesondere in den USA und in Singapur. Die
         Datenübermittlung erfolgt auf Grundlage der Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO); der
         Auftragsverarbeitungsvertrag ist Teil der allgemeinen Geschäftsbedingungen von Supabase.
       </LegalText>
@@ -66,7 +68,10 @@ export default function DatenschutzScreen() {
 
       <LegalHeading>5. Hosting und Server-Protokolle</LegalHeading>
       <LegalText>
-        Die App läuft bei Northflank Ltd. auf Servern in Westeuropa. Unser Server protokolliert je Anfrage nur
+        Die App läuft bei Northflank Ltd. (London, Großbritannien) auf Servern von Google Cloud in den Niederlanden. Mit
+        Northflank besteht ein Auftragsverarbeitungsvertrag. Die Verwaltungsebene von Northflank liegt in London; für
+        Großbritannien gilt ein Angemessenheitsbeschluss der EU-Kommission (Art. 45 DSGVO). Einzelne
+        Unterauftragnehmer von Northflank sitzen in den USA. Unser Server protokolliert je Anfrage nur
         Methode, Pfad, Statuscode und Dauer, ohne IP-Adresse, Inhalte oder Nutzerkennung. Der Hosting-Anbieter
         verarbeitet beim Verbindungsaufbau technisch bedingt IP-Adressen. Zum Schutz vor Missbrauch verarbeitet unser
         Server deine IP-Adresse kurzzeitig im Arbeitsspeicher (z. B. zur Ratenbegrenzung). Rechtsgrundlage ist unser
@@ -104,11 +109,12 @@ export default function DatenschutzScreen() {
 
       <LegalHeading>7. Cookidoo-Verbindung (optional)</LegalHeading>
       <LegalText>
-        Wenn du dein Cookidoo-Konto verbindest, speichern wir E-Mail-Adresse, Passwort und Sitzungsdaten, um
+        Die Cookidoo-Verbindung ist standardmäßig nicht verfügbar; wir schalten sie nur für einzelne Konten frei. Wenn
+        du dein Cookidoo-Konto verbindest, speichern wir E-Mail-Adresse, Passwort und Sitzungsdaten, um
         Rezepte in deinem Auftrag abzurufen. Passwort und Sitzungsdaten sind verschlüsselt gespeichert (AES-256-GCM).
         Rechtsgrundlage ist die Vertragserfüllung (Art. 6 Abs. 1 lit. b DSGVO); die Verarbeitung durch Vorwerk (Cookidoo)
         erfolgt in dessen eigener Verantwortung. Du kannst die Verbindung jederzeit in den Einstellungen trennen; die
-        Daten werden dann gelöscht.
+        Daten werden dann gelöscht. Das gilt auch, wenn wir die Freischaltung aufheben.
       </LegalText>
 
       <LegalHeading>8. E-Mails</LegalHeading>
@@ -207,7 +213,9 @@ export default function DatenschutzScreen() {
 
       <LegalHeading>16. Empfänger und Drittlandübermittlung</LegalHeading>
       <LegalText>
-        Wir übermitteln personenbezogene Daten an folgende Empfänger: Supabase Pte. Ltd. (Singapur, EU-Region Irland)
+        Wir übermitteln personenbezogene Daten an folgende Empfänger: Northflank Ltd. (Großbritannien, Server in
+        den Niederlanden) auf Grundlage des Angemessenheitsbeschlusses für Großbritannien; Supabase Pte. Ltd. (Singapur; Datenbank in Irland,
+        Protokoll- und Supportdaten auch außerhalb der EU)
         auf Grundlage der Standardvertragsklauseln; Groq UK Limited (Großbritannien, Verarbeitung auch in den USA) auf
         Grundlage der Standardvertragsklauseln; Brevo Germany GmbH (Deutschland, Speicherorte Frankreich und Belgien;
         Unterauftragsverarbeiter u. a. Brevo Inc., USA, auf Grundlage des EU-US Data Privacy Framework bzw. der

@@ -5,6 +5,7 @@ import { useColorScheme } from '@/components/useColorScheme';
 import { BookOpen, Plus, Calendar, Settings, ShoppingCart, UserRound } from '@/components/icons';
 
 import { BugReportHeaderAction } from '@/components/BugReportHeaderAction';
+import { tabScreenLayout } from '@/components/LegalFooter';
 import Colors from '@/constants/Colors';
 import { openBugReportModal } from '@/utils/bug-reporting';
 import { getAuthSession, getSupabaseClient } from '@/utils/auth';
@@ -50,6 +51,7 @@ export default function TabLayout() {
 
   return (
     <Tabs
+      screenLayout={tabScreenLayout}
       screenOptions={{
         tabBarActiveTintColor: colors.tabIconSelected,
         tabBarInactiveTintColor: colors.tabIconDefault,

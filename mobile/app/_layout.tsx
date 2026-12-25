@@ -10,6 +10,7 @@ import { Bug } from '@/components/icons';
 
 import { useColorScheme } from '@/components/useColorScheme';
 import { BugReportHeaderAction } from '@/components/BugReportHeaderAction';
+import { stackScreenLayout } from '@/components/LegalFooter';
 import { PwaUpdateBanner } from '@/components/PwaUpdateBanner';
 import { useThemeInit } from '@/utils/use-theme';
 import {
@@ -265,7 +266,7 @@ function RootLayoutNav() {
             </Text>
           </View>
         ) : (
-        <Stack>
+        <Stack screenLayout={stackScreenLayout}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="account" options={{ headerShown: false }} />
           <Stack.Screen
@@ -281,6 +282,15 @@ function RootLayoutNav() {
             name="admin/byok-validation-policy"
             options={{
               title: 'BYOK Validation Policy',
+              headerRight: showHeaderBugAction ? () => (
+                <BugReportHeaderAction onPress={openGlobalBugReport} />
+              ) : undefined,
+            }}
+          />
+          <Stack.Screen
+            name="admin/cookidoo-access"
+            options={{
+              title: 'Cookidoo-Freischaltung',
               headerRight: showHeaderBugAction ? () => (
                 <BugReportHeaderAction onPress={openGlobalBugReport} />
               ) : undefined,

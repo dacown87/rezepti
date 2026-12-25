@@ -12,6 +12,7 @@ interface DbState {
   conflictSet: Record<string, unknown> | null
   selectResult: Array<Record<string, unknown>>
   updateSet: Record<string, unknown> | null
+  selectError?: unknown
 }
 
 const dbState: DbState = { insertedValues: null, conflictSet: null, selectResult: [], updateSet: null }
@@ -40,7 +41,8 @@ vi.mock('drizzle-orm/postgres-js', () => ({
     select: vi.fn(() => ({
       from: vi.fn(() => ({
         where: vi.fn(() => ({
-          limit: vi.fn(() => Promise.resolve(dbState.selectResult)),
+          limit: vi.fn(() =>
+            dbState.selectError ? Promise.reject(dbState.selectError) : Promise.resolve(dbState.selectResult)),
         })),
         then: (resolve: (rows: Array<Record<string, unknown>>) => unknown, reject: (error: unknown) => unknown) =>
           Promise.resolve(dbState.selectResult).then(resolve, reject),
@@ -66,6 +68,7 @@ beforeEach(() => {
   dbState.conflictSet = null
   dbState.selectResult = []
   dbState.updateSet = null
+  dbState.selectError = undefined
   process.env.DATABASE_URL = 'postgres://user:pass@localhost:5432/test'
   process.env.CREDENTIAL_ENCRYPTION_KEY = TEST_KEY
 })
@@ -189,5 +192,25 @@ describe('backfill-only raw accessors deliberately bypass the encrypt/decrypt la
 
     expect(dbState.updateSet?.password).toBeUndefined()
     expect(dbState.updateSet?.sessionCookies).toBe('v1:x:y:z')
+  })
+})
+
+describe('Cookidoo access gate', () => {
+  const auth = { userId: 'user-1', memberships: [], activeHouseholdId: 'household-1' }
+
+  it('resolves no credentials without a grant', async () => {
+    const { isCookidooEnabledForUser, resolveCookidooCredentials } = await import('../../src/db-react.js')
+    expect(await isCookidooEnabledForUser('user-1')).toBe(false)
+    expect(await resolveCookidooCredentials(auth)).toBeNull()
+  })
+
+  it('fails closed while the grants table does not exist yet, but surfaces other errors', async () => {
+    const { isCookidooEnabledForUser, resolveCookidooCredentials } = await import('../../src/db-react.js')
+
+    dbState.selectError = Object.assign(new Error('Failed query'), { cause: { code: '42P01' } })
+    expect(await resolveCookidooCredentials(auth)).toBeNull()
+
+    dbState.selectError = new Error('connection lost')
+    await expect(isCookidooEnabledForUser('user-1')).rejects.toThrow('connection lost')
   })
 })

@@ -23,6 +23,7 @@ const dbMocks = vi.hoisted(() => ({
     },
   })),
   consumeImportQuota: vi.fn(),
+  isCookidooEnabledForUser: vi.fn(),
 }));
 
 vi.mock("../../src/db-react.js", () => dbMocks);
@@ -50,6 +51,7 @@ vi.mock("../../src/byok-policy.js", () => ({
   enforceByokValidation: vi.fn().mockResolvedValue({ keyHash: "byok-hash" }),
 }));
 
+const { classifyURL } = await import("../../src/classifier.js");
 const { default: extractionRouter } = await import("../../src/routes/extraction.js");
 
 const userId = "00000000-0000-0000-0000-000000000001";
@@ -85,6 +87,23 @@ describe("import daily quota", () => {
     for (const job of jobManager.getActiveJobs()) {
       jobManager.failJob(job.id, "test cleanup");
     }
+  });
+
+  it("rejects Cookidoo imports before quota and job unless the account is enabled", async () => {
+    vi.mocked(classifyURL).mockReturnValueOnce({ type: "cookidoo" } as never);
+    dbMocks.isCookidooEnabledForUser.mockResolvedValueOnce(false);
+    const res = await urlRequest({ url: "https://cookidoo.de/recipes/recipe/de-DE/r1" });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toContain("Foto-Import");
+    expect(dbMocks.consumeImportQuota).not.toHaveBeenCalled();
+    expect(jobManager.getActiveJobs()).toHaveLength(0);
+  });
+
+  it("lets enabled accounts import from Cookidoo", async () => {
+    vi.mocked(classifyURL).mockReturnValueOnce({ type: "cookidoo" } as never);
+    dbMocks.isCookidooEnabledForUser.mockResolvedValueOnce(true);
+    const res = await urlRequest({ url: "https://cookidoo.de/recipes/recipe/de-DE/r1" });
+    expect(res.status).toBe(202);
   });
 
   it("lets a server-key URL import through when the quota allows it", async () => {

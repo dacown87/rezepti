@@ -1,7 +1,13 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { authErrorPayload, getUserAuth, requireUserAuth } from "../auth.js";
-import { getByokValidationPolicy, upsertByokValidationPolicy } from "../db-react.js";
+import {
+  getByokValidationPolicy,
+  grantCookidooAccessByEmail,
+  listCookidooAccessGrants,
+  revokeCookidooAccess,
+  upsertByokValidationPolicy,
+} from "../db-react.js";
 
 const app = new Hono();
 
@@ -103,6 +109,65 @@ app.put("/api/v1/admin/byok-validation-policy", requireUserAuth(), async (c) => 
         fix: "Retry the save or inspect the BYOK policy store.",
       },
     }, 500);
+  }
+});
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function cookidooAccessFailure(c: Context, action: string, error: unknown) {
+  console.error(`admin.cookidoo-access.${action}.failed`, error);
+  return c.json({
+    error: { code: "cookidoo_access_unavailable", message: "Cookidoo-Freischaltungen sind gerade nicht verfügbar." },
+  }, 500);
+}
+
+app.get("/api/v1/admin/cookidoo-access", requireUserAuth(), async (c) => {
+  const { response } = requireAdmin(c);
+  if (response) return response;
+
+  try {
+    return c.json({ grants: await listCookidooAccessGrants() });
+  } catch (error) {
+    return cookidooAccessFailure(c, "list", error);
+  }
+});
+
+app.post("/api/v1/admin/cookidoo-access", requireUserAuth(), async (c) => {
+  const { response } = requireAdmin(c);
+  if (response) return response;
+
+  const body = await c.req.json().catch(() => null) as { email?: unknown } | null;
+  const email = typeof body?.email === "string" ? body.email.trim() : "";
+  if (!email) {
+    return c.json({ error: { code: "validation_failed", message: "Bitte eine E-Mail-Adresse angeben." } }, 400);
+  }
+
+  try {
+    if (!(await grantCookidooAccessByEmail(email))) {
+      return c.json({
+        error: { code: "user_not_found", message: "Zu dieser E-Mail-Adresse gibt es kein Konto." },
+      }, 404);
+    }
+    return c.json({ grants: await listCookidooAccessGrants() });
+  } catch (error) {
+    return cookidooAccessFailure(c, "grant", error);
+  }
+});
+
+app.delete("/api/v1/admin/cookidoo-access/:userId", requireUserAuth(), async (c) => {
+  const { response } = requireAdmin(c);
+  if (response) return response;
+
+  const userId = c.req.param("userId");
+  if (!UUID_PATTERN.test(userId)) {
+    return c.json({ error: { code: "validation_failed", message: "Ungültige Nutzer-ID." } }, 400);
+  }
+
+  try {
+    await revokeCookidooAccess(userId);
+    return c.json({ grants: await listCookidooAccessGrants() });
+  } catch (error) {
+    return cookidooAccessFailure(c, "revoke", error);
   }
 });
 
